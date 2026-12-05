@@ -6,6 +6,8 @@
  * `mock.ts` — that keeps the UI workable without hardware or a Rust build.
  */
 import type {
+  JblChange,
+  JblStatus,
   OnboardSlot,
   BatteryEvent,
   Config,
@@ -122,6 +124,10 @@ export const aulaGetLighting = (deviceId: string) =>
 
 export const aulaSetLighting = (deviceId: string, request: AulaLightingRequest) =>
   call<AulaLightingPayload>("aula_set_lighting", { deviceId, request });
+
+export const jblGetStatus = (deviceId: string) => call<JblStatus>("jbl_get_status", { deviceId });
+
+export const jblApply = (deviceId: string, change: JblChange) => call<JblStatus>("jbl_apply", { deviceId, change });
 
 export const setPollingRate = (deviceId: string, rateHz: number) =>
   call<ReportRateState>("set_polling_rate", { deviceId, rateHz });

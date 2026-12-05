@@ -388,6 +388,26 @@ pub async fn aula_set_lighting(
     Ok(aula_payload(&store, &device_id, lighting))
 }
 
+/// Everything a JBL headset reports, read now.
+#[tauri::command]
+pub async fn jbl_get_status(manager: State<'_, DeviceManager>, device_id: String) -> Result<crate::jbl::Status> {
+    manager.jbl_status(&device_id)
+}
+
+/// Changes JBL headset settings (noise cancelling, sidetone, lights, spatial
+/// sound) and returns what the headset reports afterwards.
+#[tauri::command]
+pub async fn jbl_apply(
+    app: AppHandle,
+    manager: State<'_, DeviceManager>,
+    device_id: String,
+    change: crate::jbl::Change,
+) -> Result<crate::jbl::Status> {
+    let status = manager.jbl_apply(&device_id, &change)?;
+    emit_device_update(&app, &manager, &device_id);
+    Ok(status)
+}
+
 /// Sets the USB polling rate in Hz (125 / 250 / 500 / 1000, plus 2–8 kHz on
 /// devices exposing feature `0x8061`). Returns the rate actually applied.
 #[tauri::command]
