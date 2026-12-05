@@ -319,6 +319,75 @@ pub async fn set_device_dpi(
     Ok(state)
 }
 
+// ---------------------------------------------------------------------------
+// AULA keyboards
+// ---------------------------------------------------------------------------
+
+/// What an AULA keyboard's lighting page needs: the effects it offers, the
+/// current setting read from the board, and the app's copy of the colours.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AulaLightingPayload {
+    pub effects: Vec<crate::aula::EffectInfo>,
+    pub lighting: crate::aula::Lighting,
+    /// The colour slot `lighting.colorSlot` shows, as `#rrggbb`, when known.
+    pub color: Option<String>,
+    pub max_brightness: u8,
+    pub max_speed: u8,
+}
+
+fn aula_payload(store: &Store, device_id: &str, lighting: crate::aula::Lighting) -> AulaLightingPayload {
+    let palette = store.get().settings.aula_palettes.get(device_id).cloned().unwrap_or_default();
+    let colours = palette.get(&lighting.effect).copied().unwrap_or(crate::aula::DEFAULT_PALETTE);
+    let color = (!lighting.rainbow && lighting.effect != 0).then(|| {
+        let [r, g, b] = colours[lighting.color_slot as usize % crate::aula::PALETTE_SLOTS];
+        format!("#{r:02x}{g:02x}{b:02x}")
+    });
+    AulaLightingPayload {
+        effects: crate::aula::effect_list(),
+        lighting,
+        color,
+        max_brightness: crate::aula::MAX_BRIGHTNESS,
+        max_speed: crate::aula::MAX_SPEED,
+    }
+}
+
+#[tauri::command]
+pub async fn aula_get_lighting(
+    manager: State<'_, DeviceManager>,
+    store: State<'_, Store>,
+    device_id: String,
+) -> Result<AulaLightingPayload> {
+    let lighting = manager.aula_lighting(&device_id)?;
+    Ok(aula_payload(&store, &device_id, lighting))
+}
+
+/// Changes an AULA keyboard's effect, brightness, speed and colour. The colour
+/// goes into slot 0 of that effect in the app's palette, which is then written
+/// to the board whole.
+#[tauri::command]
+pub async fn aula_set_lighting(
+    app: AppHandle,
+    manager: State<'_, DeviceManager>,
+    store: State<'_, Store>,
+    device_id: String,
+    request: crate::aula::LightingRequest,
+) -> Result<AulaLightingPayload> {
+    let mut palette = store.get().settings.aula_palettes.get(&device_id).cloned().unwrap_or_default();
+    if let (Some(rgb), false) = (request.color, request.rainbow) {
+        palette.entry(request.effect).or_insert(crate::aula::DEFAULT_PALETTE)[0] = rgb;
+    }
+    let lighting = manager.aula_set_lighting(&device_id, &request, &palette)?;
+    if request.color.is_some() && !request.rainbow {
+        let id = device_id.clone();
+        store.update(|c| {
+            c.settings.aula_palettes.insert(id, palette);
+        })?;
+    }
+    emit_device_update(&app, &manager, &device_id);
+    Ok(aula_payload(&store, &device_id, lighting))
+}
+
 /// Sets the USB polling rate in Hz (125 / 250 / 500 / 1000, plus 2–8 kHz on
 /// devices exposing feature `0x8061`). Returns the rate actually applied.
 #[tauri::command]

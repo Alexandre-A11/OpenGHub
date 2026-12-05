@@ -3,6 +3,7 @@
 pub mod animation;
 pub mod apps;
 pub mod artwork;
+pub mod aula;
 pub mod autostart;
 pub mod commands;
 pub mod community;
@@ -46,6 +47,16 @@ pub fn run() {
     appimage_webkit_workarounds();
 
     tauri::Builder::default()
+        // One copy only: a second launch (menu, autostart, terminal) would
+        // add a second tray icon and two processes writing to the same
+        // devices. It hands over to the running copy, which shows its window.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(DeviceManager::new())
@@ -118,6 +129,8 @@ pub fn run() {
             commands::get_device_state,
             commands::get_device_features,
             commands::set_device_dpi,
+            commands::aula_get_lighting,
+            commands::aula_set_lighting,
             commands::set_polling_rate,
             commands::set_device_lighting,
             commands::get_lighting_zones,
