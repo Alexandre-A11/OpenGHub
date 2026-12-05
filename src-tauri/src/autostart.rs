@@ -98,7 +98,7 @@ fn entry_with_exec(exec: &str) -> String {
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
-         Name=OpenGHub\n\
+         Name=OpenGHub Plus\n\
          GenericName=Logitech G Configuration\n\
          Comment=Configure Logitech gaming peripherals\n\
          Exec={quoted} {MINIMIZED_FLAG}\n\

@@ -24,7 +24,7 @@
 </script>
 
 <header class="topbar" data-tauri-drag-region>
-  <a class="mark" href="/" aria-label="OpenGHub home">
+  <a class="mark" href="/" aria-label="OpenGHub Plus home">
     <!-- The OpenGHub logo (static/logo.svg), as designed: black disc, glyph in the text colour. -->
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132.49317 132.49317" width="30" height="30" aria-hidden="true">
       <g transform="translate(-39.986185,-66.472215)">

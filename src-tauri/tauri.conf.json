@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "OpenGHub",
+        "title": "OpenGHub Plus",
         "label": "main",
         "width": 1440,
         "height": 810,
@@ -53,7 +53,7 @@
       "icons/icon.ico"
     ],
     "category": "Utility",
-    "shortDescription": "Open source Logitech G HUB for Linux",
+    "shortDescription": "Open source Logitech G HUB for Linux, and more",
     "longDescription": "OpenGHub configures Logitech gaming peripherals over HID++ 2.0: DPI, polling rate, lighting and battery, with G HUB's interface.",
     "linux": {
       "deb": {
@@ -71,6 +71,7 @@
           "/usr/lib/udev/rules.d/70-openghub.rules": "../packaging/70-openghub.rules"
         },
         "postInstallScript": "../packaging/postinstall.sh",
+        "desktopTemplate": "../packaging/desktop-template.desktop",
         "section": "utils"
       },
       "rpm": {
@@ -83,6 +84,7 @@
           "/usr/lib/udev/rules.d/70-openghub.rules": "../packaging/70-openghub.rules"
         },
         "postInstallScript": "../packaging/postinstall.sh",
+        "desktopTemplate": "../packaging/desktop-template.desktop",
         "epoch": 0,
         "release": "1"
       },
@@ -91,6 +93,6 @@
       }
     },
     "license": "MIT",
-    "homepage": "https://github.com/Slyvan25/OpenGHub"
+    "homepage": "https://github.com/Alexandre-A11/OpenGHub"
   }
 }

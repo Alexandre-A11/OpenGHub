@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="static/logo.svg" width="96" alt="OpenGHub logo">
+  <img src="static/logo.svg" width="96" alt="OpenGHub Plus logo">
 </p>
 
-<h1 align="center">OpenGHub</h1>
+<h1 align="center">OpenGHub Plus</h1>
 
 <p align="center">
   Logitech G HUB for Linux — open source, native, no kernel module.<br>
@@ -25,7 +25,7 @@ OpenGHub talks to Logitech peripherals directly over **HID++ 2.0** through `hidr
 
 ## About this fork
 
-[OpenGHub](https://github.com/Slyvan25/OpenGHub) was created by Slyvan25 and is no longer updated. This fork keeps it working and widens it to devices from other brands, each through its own protocol module next to the HID++ one.
+OpenGHub Plus is a maintained fork of [OpenGHub](https://github.com/Slyvan25/OpenGHub), created by Slyvan25 and no longer updated. It keeps the same app (binary `openghub`, configuration in `~/.config/openghub`), so switching from the original keeps your profiles. It keeps the app working and widens it to devices from other brands, each through its own protocol module next to the HID++ one.
 
 What it adds so far:
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env xdg-open
 [Desktop Entry]
 Type=Application
-Name=OpenGHub
+Name=OpenGHub Plus
 GenericName=Logitech G Configuration
 Comment=Configure Logitech gaming peripherals over HID++
 Exec=openghub
