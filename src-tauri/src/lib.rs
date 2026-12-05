@@ -4,6 +4,7 @@ pub mod animation;
 pub mod apps;
 pub mod artwork;
 pub mod aula;
+pub mod equalizer;
 pub mod jbl;
 pub mod autostart;
 pub mod commands;
@@ -68,6 +69,7 @@ pub fn run() {
         .manage(recorder::Recorder::default())
         .manage(animation::Animator::default())
         .manage(gamemode::GameMode::default())
+        .manage(equalizer::Equalizer::default())
         .manage(std::sync::Arc::new(lightsync::LightSync::new()))
         .manage(std::sync::Arc::new(scripting::Scripting::new()))
         .setup(|app| {
@@ -99,6 +101,7 @@ pub fn run() {
             spawn_button_pump(handle.clone());
             spawn_wheel_telemetry(handle.clone());
             spawn_battery_poller(handle.clone());
+            restore_equalizers(&handle, None);
             spawn_device_watcher(handle.clone());
             spawn_application_watcher(handle);
             Ok(())
@@ -136,6 +139,8 @@ pub fn run() {
             commands::jbl_apply,
             commands::jbl_get_lighting,
             commands::jbl_set_lighting,
+            commands::jbl_get_equalizer,
+            commands::jbl_set_equalizer,
             commands::set_polling_rate,
             commands::set_device_lighting,
             commands::get_lighting_zones,
@@ -208,6 +213,7 @@ pub fn run() {
                 app.state::<std::sync::Arc<scripting::Scripting>>().stop();
                 app.state::<std::sync::Arc<lightsync::LightSync>>().stop_all();
                 app.state::<gamemode::GameMode>().disable_all();
+                app.state::<equalizer::Equalizer>().stop_all();
                 app.state::<DeviceManager>().release_devices();
                 app.state::<std::sync::Arc<remap::Injector>>().release_all();
             }
@@ -260,6 +266,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
                 // spy off, onboard mode, released keys.
                 app.state::<std::sync::Arc<scripting::Scripting>>().stop();
                 app.state::<gamemode::GameMode>().disable_all();
+                app.state::<equalizer::Equalizer>().stop_all();
                 app.state::<DeviceManager>().release_devices();
                 app.state::<std::sync::Arc<remap::Injector>>().release_all();
                 app.exit(0)
@@ -854,6 +861,35 @@ fn restore_jbl_lighting(app: &tauri::AppHandle, ids: &[String]) {
     }
 }
 
+/// Starts the equalizers that were on, for every headset (or only `ids`)
+/// that has a JBL card. Off the calling thread: it waits for PipeWire.
+fn restore_equalizers(app: &tauri::AppHandle, ids: Option<&[String]>) {
+    let settings = app.state::<Store>().get().settings.equalizer.clone();
+    let wanted: Vec<(String, equalizer::EqSettings)> = settings
+        .into_iter()
+        .filter(|(id, eq)| eq.enabled && ids.is_none_or(|ids| ids.contains(id)))
+        .collect();
+    if wanted.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let manager = app.state::<DeviceManager>();
+        let eq = app.state::<equalizer::Equalizer>();
+        for (id, settings) in wanted {
+            let Some(name) = manager.snapshots().into_iter().find(|s| s.id == id && s.capabilities.jbl).map(|s| s.name) else {
+                continue;
+            };
+            if eq.is_running(&id) {
+                continue;
+            }
+            if let Err(e) = eq.apply(&id, jbl::AUDIO_NAME, &format!("{name} (EQ)"), &settings) {
+                log::warn!("{id}: equalizer not started: {e}");
+            }
+        }
+    });
+}
+
 fn spawn_device_watcher(app: tauri::AppHandle) {
     const INTERVAL: Duration = Duration::from_secs(4);
     tauri::async_runtime::spawn(async move {
@@ -877,6 +913,9 @@ fn spawn_device_watcher(app: tauri::AppHandle) {
                 let jbl = manager.poll_jbl();
                 let changed = jbl.changed || changed;
                 restore_jbl_lighting(&app_for_scan, &jbl.switched_on);
+                if !jbl.switched_on.is_empty() {
+                    restore_equalizers(&app_for_scan, Some(&jbl.switched_on));
+                }
                 (changed, appeared, woke)
             })
             .await;

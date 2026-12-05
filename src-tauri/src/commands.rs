@@ -450,6 +450,62 @@ pub async fn jbl_set_lighting(
     Ok(jbl_lighting_payload(&store, &device_id))
 }
 
+/// What a headset's equalizer section needs.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EqualizerPayload {
+    pub bands: Vec<f32>,
+    pub max_gain: f32,
+    pub presets: Vec<crate::equalizer::Preset>,
+    pub settings: crate::equalizer::EqSettings,
+    /// The EQ output exists right now.
+    pub active: bool,
+}
+
+fn equalizer_payload(store: &Store, eq: &crate::equalizer::Equalizer, device_id: &str) -> EqualizerPayload {
+    EqualizerPayload {
+        bands: crate::equalizer::BANDS.to_vec(),
+        max_gain: crate::equalizer::MAX_GAIN,
+        presets: crate::equalizer::PRESETS.to_vec(),
+        settings: store.get().settings.equalizer.get(device_id).cloned().unwrap_or_default(),
+        active: eq.is_running(device_id),
+    }
+}
+
+#[tauri::command]
+pub async fn jbl_get_equalizer(
+    store: State<'_, Store>,
+    eq: State<'_, crate::equalizer::Equalizer>,
+    device_id: String,
+) -> Result<EqualizerPayload> {
+    Ok(equalizer_payload(&store, &eq, &device_id))
+}
+
+/// Switches a headset's equalizer on or off, or retunes it, and keeps the
+/// setting so it comes back with the app.
+#[tauri::command]
+pub async fn jbl_set_equalizer(
+    manager: State<'_, DeviceManager>,
+    store: State<'_, Store>,
+    eq: State<'_, crate::equalizer::Equalizer>,
+    device_id: String,
+    settings: crate::equalizer::EqSettings,
+) -> Result<EqualizerPayload> {
+    let name = manager
+        .snapshots()
+        .into_iter()
+        .find(|s| s.id == device_id)
+        .map(|s| s.name)
+        .unwrap_or_else(|| "Headset".into());
+    let result = eq.apply(&device_id, crate::jbl::AUDIO_NAME, &format!("{name} (EQ)"), &settings);
+    let id = device_id.clone();
+    store.update(|c| {
+        c.settings.equalizer.insert(id, settings);
+    })?;
+    result.map_err(crate::hidpp::Error::other)?;
+    Ok(equalizer_payload(&store, &eq, &device_id))
+}
+
 /// Sets the USB polling rate in Hz (125 / 250 / 500 / 1000, plus 2–8 kHz on
 /// devices exposing feature `0x8061`). Returns the rate actually applied.
 #[tauri::command]

@@ -6,6 +6,8 @@
  * `mock.ts` — that keeps the UI workable without hardware or a Rust build.
  */
 import type {
+  EqSettings,
+  EqualizerPayload,
   JblChange,
   JblLighting,
   JblLightingPayload,
@@ -135,6 +137,11 @@ export const jblGetLighting = (deviceId: string) => call<JblLightingPayload>("jb
 
 export const jblSetLighting = (deviceId: string, lighting: JblLighting) =>
   call<JblLightingPayload>("jbl_set_lighting", { deviceId, lighting });
+
+export const jblGetEqualizer = (deviceId: string) => call<EqualizerPayload>("jbl_get_equalizer", { deviceId });
+
+export const jblSetEqualizer = (deviceId: string, settings: EqSettings) =>
+  call<EqualizerPayload>("jbl_set_equalizer", { deviceId, settings });
 
 export const setPollingRate = (deviceId: string, rateHz: number) =>
   call<ReportRateState>("set_polling_rate", { deviceId, rateHz });

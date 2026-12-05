@@ -318,6 +318,9 @@ pub struct Settings {
     /// and sends it again when the headset comes back.
     #[serde(default)]
     pub jbl_lighting: std::collections::HashMap<String, crate::jbl::Lighting>,
+    /// Headsets equalized on the PC: device id → equalizer.
+    #[serde(default)]
+    pub equalizer: std::collections::HashMap<String, crate::equalizer::EqSettings>,
 }
 
 /// G HUB's per-device settings, kept outside the profiles.
@@ -384,6 +387,7 @@ impl Default for Settings {
             udev_setup_dismissed: false,
             aula_palettes: Default::default(),
             jbl_lighting: Default::default(),
+            equalizer: Default::default(),
         }
     }
 }
