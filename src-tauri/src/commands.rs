@@ -42,7 +42,7 @@ pub struct DeviceListPayload {
 }
 
 impl DeviceListPayload {
-    fn build(manager: &DeviceManager, devices: Vec<DeviceSnapshot>) -> Self {
+    pub(crate) fn build(manager: &DeviceManager, devices: Vec<DeviceSnapshot>) -> Self {
         DeviceListPayload {
             devices,
             demo: manager.is_demo(),

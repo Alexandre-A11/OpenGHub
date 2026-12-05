@@ -251,6 +251,11 @@ struct Inner {
     order: Vec<String>,
     /// True when we are showing synthetic devices because no real ones were found.
     demo: bool,
+    /// The demo list is only a stand-in because the scan found nothing — say
+    /// the app started at login before the receiver or a sleeping mouse
+    /// answered. Unlike demo mode chosen in Settings, rescans keep looking
+    /// for real hardware and drop the demo list as soon as it shows up.
+    auto_demo: bool,
     init_error: Option<String>,
     empty_reason: Option<EmptyReason>,
 }
@@ -284,6 +289,7 @@ impl DeviceManager {
                 mkeys: HashMap::new(),
                 order: Vec::new(),
                 demo: false,
+                auto_demo: false,
                 empty_reason: init_error
                     .clone()
                     .map(|message| EmptyReason::HidUnavailable { message }),
@@ -333,6 +339,49 @@ impl DeviceManager {
         inner.refresh_one(id)
     }
 
+    /// Ids of real devices we know about, online now.
+    pub fn online_ids(&self) -> Vec<String> {
+        let inner = self.inner.lock();
+        inner.snapshots.values().filter(|s| s.online && !s.demo).map(|s| s.id.clone()).collect()
+    }
+
+    /// Whether a rescan could find something the cached list is missing: we
+    /// are on the stand-in demo list, or a known device went offline (asleep,
+    /// switched off, out of range).
+    pub fn needs_rescan(&self) -> bool {
+        let inner = self.inner.lock();
+        inner.auto_demo || inner.snapshots.values().any(|s| !s.demo && !s.online)
+    }
+
+    /// Devices whose receiver reported that they re-linked (woke up) since the
+    /// last call. Only reads what is already pending; sends nothing.
+    pub fn take_reconnected(&self) -> Vec<String> {
+        let mut inner = self.inner.lock();
+        if inner.demo {
+            return Vec::new();
+        }
+        inner
+            .handles
+            .iter_mut()
+            .filter_map(|(id, h)| h.take_reconnected().then(|| id.clone()))
+            .collect()
+    }
+
+    /// Reads the sensor's current DPI from the device (not the cache).
+    pub fn read_current_dpi(&self, id: &str) -> Result<u16> {
+        let mut inner = self.inner.lock();
+        if inner.demo {
+            return inner.snapshots.get(id).and_then(|s| s.dpi.as_ref()).map(|d| d.current).ok_or(Error::NotConnected);
+        }
+        let sensor = inner.snapshots.get(id).and_then(|s| s.dpi.as_ref()).map(|d| d.sensor).unwrap_or(0);
+        let current = inner.with_handle(id, |h| features::read_dpi(h, sensor))?;
+        let value = current.current;
+        if let Some(snap) = inner.snapshots.get_mut(id) {
+            snap.dpi = Some(current);
+        }
+        Ok(value)
+    }
+
     /// Runs `f` against an open handle, marking the device offline if it vanished.
     pub fn with_handle<T>(&self, id: &str, f: impl FnOnce(&mut Handle) -> Result<T>) -> Result<T> {
         let mut inner = self.inner.lock();
@@ -380,6 +429,7 @@ impl DeviceManager {
     pub fn set_demo(&self, on: bool) -> Vec<DeviceSnapshot> {
         let mut inner = self.inner.lock();
         inner.demo = on;
+        inner.auto_demo = false;
         if on {
             inner.load_demo();
         } else {
@@ -1299,9 +1349,16 @@ impl Inner {
     }
 
     fn refresh(&mut self) {
-        if self.demo {
+        if self.demo && !self.auto_demo {
             self.load_demo();
             return;
+        }
+        if self.auto_demo {
+            // Scan for real hardware from a clean slate; the demo list comes
+            // back below if there is still nothing.
+            self.demo = false;
+            self.snapshots.retain(|_, s| !s.demo);
+            self.order.retain(|id| self.snapshots.contains_key(id));
         }
         let Some(api) = self.api.as_mut() else {
             return;
@@ -1450,9 +1507,14 @@ impl Inner {
             log::info!("no HID++ devices available ({reason:?}) — falling back to demo devices");
             self.empty_reason = Some(reason);
             self.demo = true;
+            self.auto_demo = true;
             self.load_demo();
         } else {
+            if self.auto_demo {
+                log::info!("real devices found; leaving the demo list");
+            }
             self.empty_reason = None;
+            self.auto_demo = false;
         }
     }
 

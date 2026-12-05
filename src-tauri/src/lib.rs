@@ -87,6 +87,7 @@ pub fn run() {
             spawn_button_pump(handle.clone());
             spawn_wheel_telemetry(handle.clone());
             spawn_battery_poller(handle.clone());
+            spawn_device_watcher(handle.clone());
             spawn_application_watcher(handle);
             Ok(())
         })
@@ -755,6 +756,7 @@ fn next_profile(app: &tauri::AppHandle) {
 pub fn apply_all_profiles(app: &tauri::AppHandle) {
     apply_wheel_profiles(app);
     apply_onboard_modes(app);
+    apply_dpi_profiles(app, None);
     apply_game_modes(app);
     apply_device_settings(app, None);
     apply_assignment_profiles(app);
@@ -763,6 +765,103 @@ pub fn apply_all_profiles(app: &tauri::AppHandle) {
         write_profile_to_device(app, &id);
     }
     apply_profile_script(app);
+}
+
+/// Puts each mouse on the active profile's selected DPI stage. In host mode
+/// the sensor DPI is only the app's to set: without this a start (or a
+/// profile switch) left the mouse on whatever its on-board profile says until
+/// the stage was clicked again. Devices in on-board memory mode get their
+/// ladder from `write_profile_to_device` instead. `only` limits it to one
+/// device; the DPI is written only when the sensor is not already there.
+pub fn apply_dpi_profiles(app: &tauri::AppHandle, only: Option<&str>) {
+    let manager = app.state::<DeviceManager>();
+    let store = app.state::<Store>();
+    for snap in manager.snapshots() {
+        if snap.demo || !snap.online || !snap.capabilities.dpi || snap.onboard_mode == Some(true) {
+            continue;
+        }
+        if only.is_some_and(|o| o != snap.id) {
+            continue;
+        }
+        let dp = store.device_profile(&snap.id);
+        let Some(target) = selected_dpi(&dp) else { continue };
+        // Ask the sensor rather than trust the cache: after a wake-up the
+        // device may have reloaded its on-board DPI behind our back.
+        match manager.read_current_dpi(&snap.id) {
+            Ok(current) if current == target => continue,
+            Ok(current) => log::info!("{}: DPI is {current}, profile says {target}; applying", snap.name),
+            Err(e) => {
+                log::debug!("{}: DPI not readable ({e}); skipping", snap.name);
+                continue;
+            }
+        }
+        match manager.set_dpi(&snap.id, target) {
+            Ok(_) => {
+                if let Some(updated) = manager.snapshot(&snap.id) {
+                    let _ = app.emit(commands::EVENT_DEVICE_UPDATED, updated);
+                }
+            }
+            Err(e) => log::warn!("{}: DPI {target} not applied: {e}", snap.name),
+        }
+    }
+}
+
+/// The DPI of the profile's selected stage, if it has stages.
+fn selected_dpi(dp: &profiles::DeviceProfile) -> Option<u16> {
+    let last = dp.dpi_stages.len().checked_sub(1)?;
+    dp.dpi_stages.get(dp.active_stage.min(last)).copied()
+}
+
+/// Notices devices that come and go while the app runs — the app started at
+/// login before the receiver answered, a wireless mouse woke from sleep or
+/// was switched on — and re-applies the profile to them. A rescan happens only
+/// while something is missing; a device that is already listed is checked
+/// through the receiver's own "link established" notice, which costs no radio
+/// traffic, so this does not keep sleeping devices awake.
+fn spawn_device_watcher(app: tauri::AppHandle) {
+    const INTERVAL: Duration = Duration::from_secs(4);
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(INTERVAL).await;
+            let app_for_scan = app.clone();
+            let outcome = tauri::async_runtime::spawn_blocking(move || {
+                let manager = app_for_scan.state::<DeviceManager>();
+                let before = manager.online_ids();
+                let was_demo = manager.is_demo();
+                let rescanned = manager.needs_rescan();
+                if rescanned {
+                    manager.refresh();
+                }
+                let after = manager.online_ids();
+                let appeared: Vec<String> = after.iter().filter(|id| !before.contains(id)).cloned().collect();
+                let changed = rescanned && (!appeared.is_empty() || after.len() != before.len() || was_demo != manager.is_demo());
+                let woke = manager.take_reconnected();
+                (changed, appeared, woke)
+            })
+            .await;
+            let Ok((changed, appeared, woke)) = outcome else { continue };
+
+            if changed {
+                for id in &appeared {
+                    log::info!("{id}: connected; applying the active profile");
+                }
+                let manager = app.state::<DeviceManager>();
+                let payload = commands::DeviceListPayload::build(&manager, manager.snapshots());
+                let _ = app.emit(commands::EVENT_DEVICES, &payload);
+                refresh_tray_menu(&app);
+                if !appeared.is_empty() {
+                    let app2 = app.clone();
+                    let _ = tauri::async_runtime::spawn_blocking(move || apply_all_profiles(&app2)).await;
+                    spawn_artwork_fetch(app.clone(), payload.devices.clone());
+                }
+            }
+            for id in woke.into_iter().filter(|id| !appeared.contains(id)) {
+                log::info!("{id}: woke up; re-applying DPI");
+                let app2 = app.clone();
+                let _ = tauri::async_runtime::spawn_blocking(move || apply_dpi_profiles(&app2, Some(&id))).await;
+            }
+        }
+    });
 }
 
 /// Game Mode on every keyboard that has it: the active profile's keys are
@@ -1185,10 +1284,21 @@ fn spawn_battery_poller(app: tauri::AppHandle) {
             match events {
                 Ok(events) => {
                     let any = !events.is_empty();
+                    let polled: Vec<String> = events.iter().map(|(id, _)| id.clone()).collect();
                     for (device_id, battery) in events {
                         low_battery_check(&app, &device_id, battery.percentage, &mut dimmed);
                         let _ = app.emit(EVENT_BATTERY, BatteryEvent { device_id, battery });
                     }
+                    // The device just answered, so it is awake: a good moment
+                    // to catch a DPI it reloaded from on-board memory when the
+                    // receiver's wake-up notice did not reach us.
+                    let app2 = app.clone();
+                    let _ = tauri::async_runtime::spawn_blocking(move || {
+                        for id in polled {
+                            apply_dpi_profiles(&app2, Some(&id));
+                        }
+                    })
+                    .await;
                     if any {
                         refresh_tray_menu(&app);
                     }
@@ -1197,4 +1307,21 @@ fn spawn_battery_poller(app: tauri::AppHandle) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selected_dpi_follows_the_active_stage() {
+        let mut dp = profiles::DeviceProfile::default();
+        assert_eq!(selected_dpi(&dp), None);
+        dp.dpi_stages = vec![400, 800, 1600];
+        dp.active_stage = 1;
+        assert_eq!(selected_dpi(&dp), Some(800));
+        // A stage index past the end (stages removed later) uses the last one.
+        dp.active_stage = 9;
+        assert_eq!(selected_dpi(&dp), Some(1600));
+    }
 }
