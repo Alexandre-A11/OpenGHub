@@ -17,6 +17,8 @@
   import { ui } from "$lib/stores/ui.svelte";
   import type {
     Device,
+    EqSettings,
+    EqualizerPayload,
     JblAnc,
     JblChange,
     JblLighting,
@@ -127,6 +129,62 @@
     void device.id;
     void loadLighting();
     return () => clearTimeout(lightingTimer);
+  });
+
+  // Equalizer: done by PipeWire on this PC, not by the headset. Band moves
+  // retune it live, so they are only gathered briefly.
+  let eqInfo = $state<EqualizerPayload | null>(null);
+  let eq = $state<EqSettings | null>(null);
+  let eqBusy = $state(false);
+  let eqTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const bandLabel = (hz: number) => (hz >= 1000 ? `${hz / 1000} kHz` : `${hz} Hz`);
+
+  async function loadEqualizer() {
+    try {
+      const info = await api.jblGetEqualizer(device.id);
+      eq = structuredClone(info.settings);
+      eqInfo = info;
+    } catch (e) {
+      ui.toast(api.errorMessage(e), "error");
+    }
+  }
+
+  function sendEqualizer(delay = 120) {
+    clearTimeout(eqTimer);
+    eqTimer = setTimeout(async () => {
+      if (!eq) return;
+      eqBusy = true;
+      try {
+        const info = await api.jblSetEqualizer(device.id, $state.snapshot(eq));
+        eqInfo = info;
+      } catch (e) {
+        ui.toast(api.errorMessage(e), "error");
+        await loadEqualizer();
+      } finally {
+        eqBusy = false;
+      }
+    }, delay);
+  }
+
+  function pickPreset(id: string) {
+    const preset = eqInfo?.presets.find((p) => p.id === id);
+    if (!eq || !preset) return;
+    eq.preset = id;
+    eq.gains = [...preset.gains];
+    sendEqualizer(0);
+  }
+
+  function moveBand() {
+    if (!eq) return;
+    eq.preset = "custom";
+    sendEqualizer();
+  }
+
+  $effect(() => {
+    void device.id;
+    void loadEqualizer();
+    return () => clearTimeout(eqTimer);
   });
 
   function take(next: JblStatus) {
@@ -248,6 +306,52 @@
           <p class="hint">
             The headset forgets its lighting when switched off; OpenGHub sends it again when it comes back.
           </p>
+        </div>
+      {/if}
+
+      {#if eq && eqInfo}
+        <div class="group">
+          <div class="row">
+            <span class="label">Equalizer</span>
+            <Toggle
+              checked={eq.enabled}
+              disabled={eqBusy}
+              onchange={(on: boolean) => {
+                if (eq) eq.enabled = on;
+                sendEqualizer(0);
+              }}
+            />
+          </div>
+          {#if eq.enabled}
+            <label class="field">
+              <span class="sub">Preset</span>
+              <select value={eq.preset} onchange={(e) => pickPreset(e.currentTarget.value)}>
+                {#if eq.preset === "custom"}
+                  <option value="custom">Custom</option>
+                {/if}
+                {#each eqInfo.presets as p (p.id)}
+                  <option value={p.id}>{p.name}</option>
+                {/each}
+              </select>
+            </label>
+            {#each eqInfo.bands as hz, i (hz)}
+              <Slider
+                label={bandLabel(hz)}
+                min={-eqInfo.maxGain}
+                max={eqInfo.maxGain}
+                step={0.5}
+                suffix=" dB"
+                bind:value={eq.gains[i]}
+                oninput={moveBand}
+              />
+            {/each}
+            <p class="hint">
+              Done on this PC: sound sent to the “{device.name} (EQ)” output is equalized on its way to the headset.
+              If the headset was your default output, the EQ output takes its place while the equalizer is on.
+            </p>
+          {:else}
+            <p class="hint">Adds a “{device.name} (EQ)” output that equalizes the sound on its way to the headset.</p>
+          {/if}
         </div>
       {/if}
     {/if}

@@ -12,7 +12,7 @@ OpenGHub drives the **JBL Quantum 910 Wireless** through its USB dongle (`0ecb:2
 | Sidetone (4 steps) | yes | no |
 | Lights on / off | yes | no |
 | Light colours and effects (logo and ring) | yes | no |
-| Equalizer | not yet (see below) | no |
+| Equalizer (10 bands, presets) | yes, on the PC (see below) | yes, on the PC |
 
 The card goes offline when the headset is switched off and comes back when it is switched on; the dongle stays plugged in, so the app re-reads the headset every few seconds. Changes made with the buttons on the headset show up on the page within that time.
 
@@ -60,7 +60,22 @@ Effects, by the numbers JBL's app sends: 0 breathing, 1 solid, 2 wave, 3 glitch,
 
 ## The equalizer
 
-JBL's app does not send the equalizer or its PC surround to the headset: recordings of it show no write at all. It processes the sound on Windows. On Linux that would be a PipeWire filter, which is planned separately.
+JBL's app does not send the equalizer to the headset: recordings of it show no write at all. It processes the sound on Windows, so OpenGHub does the same on Linux with PipeWire ([`src-tauri/src/equalizer.rs`](../src-tauri/src/equalizer.rs)):
+
+- Switching it on starts a small `pipewire -c` client with a filter-chain, which adds an output named "JBL Quantum 910 (EQ)". Sound sent there runs through a pre-gain and ten biquad bands (31 Hz to 16 kHz, a shelf at each end) and on to the headset's own output.
+- If the headset was the default output, the EQ output takes its place while the equalizer is on and hands it back when it is switched off.
+- Moving a band retunes the running filter through `pw-cli set-param`, without a restart or a gap in the sound.
+- The pre-gain leaves headroom for the largest boost, so boosting a band does not clip; the price is that the rest gets quieter by the same amount.
+- Only filters built into PipeWire are used. The client is tied to the app (`PR_SET_PDEATHSIG`), so it goes away even if the app crashes, and the equalizer comes back with the app and when the headset is switched on.
+- Presets: Flat, Bass boost, Footsteps, Voice, Movies, Treble boost.
+
+The filter-chain names its input and output explicitly: the pre-gain is a mixer with eight inputs, and left to guess, PipeWire wires none of them.
+
+Test it without the app (`<pattern>` is part of an output's PipeWire name):
+
+```sh
+cargo run --example eq -- <pattern> 6 10   # EQ output with 62 Hz at +6 dB for 10 s
+```
 
 Check a headset without changing anything:
 

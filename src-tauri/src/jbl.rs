@@ -31,6 +31,8 @@ use crate::hidpp::{Error, Result};
 pub const VID: u16 = 0x0ecb;
 /// The Quantum 910 dongle, in its two USB revisions.
 pub const PIDS: [u16; 2] = [0x2088, 0x209c];
+/// What the headset's audio output has in its PipeWire node name.
+pub const AUDIO_NAME: &str = "JBL_Quantum910";
 /// The control interface; 0-4 are the game and chat audio devices.
 const INTERFACE: i32 = 5;
 

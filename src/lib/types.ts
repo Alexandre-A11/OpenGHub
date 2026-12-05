@@ -121,6 +121,30 @@ export interface JblLightingPayload {
   lighting: JblLighting;
 }
 
+export interface EqSettings {
+  enabled: boolean;
+  /** The preset the gains came from, or "custom". */
+  preset: string;
+  /** dB per band. */
+  gains: number[];
+}
+
+export interface EqPreset {
+  id: string;
+  name: string;
+  gains: number[];
+}
+
+export interface EqualizerPayload {
+  /** Band centres in Hz. */
+  bands: number[];
+  maxGain: number;
+  presets: EqPreset[];
+  settings: EqSettings;
+  /** The EQ output exists right now. */
+  active: boolean;
+}
+
 /** A change to a JBL headset; fields left out stay as they are. */
 export interface JblChange {
   anc?: JblAnc;
