@@ -14,6 +14,7 @@
   import Segmented from "$lib/components/Segmented.svelte";
   import Slider from "$lib/components/Slider.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
+  import { configStore } from "$lib/stores/config.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import type {
     Device,
@@ -125,8 +126,11 @@
     sendLighting();
   }
 
+  // Lighting and equalizer belong to the active profile: reload them when
+  // it changes (a game starting, or a pick in the profile list).
   $effect(() => {
     void device.id;
+    void configStore.activeProfileId;
     void loadLighting();
     return () => clearTimeout(lightingTimer);
   });
@@ -183,6 +187,7 @@
 
   $effect(() => {
     void device.id;
+    void configStore.activeProfileId;
     void loadEqualizer();
     return () => clearTimeout(eqTimer);
   });

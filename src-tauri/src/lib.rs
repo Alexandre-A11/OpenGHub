@@ -101,7 +101,6 @@ pub fn run() {
             spawn_button_pump(handle.clone());
             spawn_wheel_telemetry(handle.clone());
             spawn_battery_poller(handle.clone());
-            restore_equalizers(&handle, None);
             spawn_device_watcher(handle.clone());
             spawn_application_watcher(handle);
             Ok(())
@@ -261,6 +260,8 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
                     let _ = w.set_focus();
                 }
                 let _ = app.emit(EVENT_NAVIGATE, route.to_string());
+            } else if is_shortcut(id) {
+                run_shortcut(app, id);
             } else if id == "quit" {
                 // Give the devices back before going: identity remapping,
                 // spy off, onboard mode, released keys.
@@ -289,6 +290,134 @@ pub fn refresh_tray_menu(app: &tauri::AppHandle) {
             Err(e) => log::debug!("tray menu not built: {e}"),
         }
     }
+}
+
+/// Quick settings under a device in the tray: DPI stages for a mouse, the
+/// lighting effect for an AULA keyboard, noise control and equalizer for a
+/// JBL headset. Each item's id is `<kind>:<device id>:<value>`.
+fn device_shortcuts(app: &tauri::AppHandle, snap: &state::DeviceSnapshot) -> tauri::Result<Vec<tauri::menu::Submenu<tauri::Wry>>> {
+    use tauri::menu::{CheckMenuItem, Submenu};
+    let mut out = Vec::new();
+    let cfg = app.state::<Store>().get();
+    let item = |kind: &str, value: &str, label: &str, checked: bool| {
+        CheckMenuItem::with_id(app, format!("{kind}:{}:{value}", snap.id), label, true, checked, None::<&str>)
+    };
+
+    if snap.capabilities.dpi && snap.onboard_mode != Some(true) {
+        let stages = cfg.device_setting(&snap.id, |d| (!d.dpi_stages.is_empty()).then(|| (d.dpi_stages.clone(), d.active_stage)));
+        if let Some((stages, active)) = stages.filter(|(s, _)| s.len() > 1) {
+            let sub = Submenu::new(app, "DPI", true)?;
+            for (i, dpi) in stages.iter().enumerate() {
+                sub.append(&item("dpi", &i.to_string(), &format!("{dpi} DPI"), i == active.min(stages.len() - 1))?)?;
+            }
+            out.push(sub);
+        }
+    }
+    if snap.capabilities.aula {
+        if let Some(cur) = &snap.aula_lighting {
+            let sub = Submenu::new(app, "Lighting", true)?;
+            for fx in aula::effect_list() {
+                sub.append(&item("aula", &fx.id.to_string(), &fx.name, fx.id == cur.effect)?)?;
+            }
+            out.push(sub);
+        }
+    }
+    if snap.capabilities.jbl {
+        if let Some(anc) = snap.jbl_status.as_ref().and_then(|j| j.anc) {
+            let sub = Submenu::new(app, "Noise control", true)?;
+            for (value, label, mode) in [("off", "Off", jbl::Anc::Off), ("on", "Noise cancelling", jbl::Anc::On), ("talkthru", "TalkThru", jbl::Anc::TalkThru)] {
+                sub.append(&item("anc", value, label, anc == mode)?)?;
+            }
+            out.push(sub);
+        }
+        let eq = cfg.equalizer(&snap.id).unwrap_or_default();
+        let sub = Submenu::new(app, "Equalizer", true)?;
+        sub.append(&item("eq", "off", "Off", !eq.enabled)?)?;
+        for p in equalizer::PRESETS {
+            sub.append(&item("eq", p.id, p.name, eq.enabled && eq.preset == p.id)?)?;
+        }
+        if eq.enabled && eq.preset == "custom" {
+            sub.append(&item("eq", "custom", "Custom", true)?)?;
+        }
+        out.push(sub);
+    }
+    Ok(out)
+}
+
+fn is_shortcut(id: &str) -> bool {
+    ["dpi:", "aula:", "anc:", "eq:"].iter().any(|p| id.starts_with(p))
+}
+
+/// Runs a tray shortcut off the main thread (the headset confirms changes
+/// over the radio, the equalizer waits for PipeWire), keeps it in the
+/// active profile like the same change made in the window, and redraws.
+fn run_shortcut(app: &tauri::AppHandle, id: &str) {
+    let Some((kind, rest)) = id.split_once(':') else { return };
+    let Some((device, value)) = rest.rsplit_once(':') else { return };
+    let (kind, device, value) = (kind.to_string(), device.to_string(), value.to_string());
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let manager = app.state::<DeviceManager>();
+        let store = app.state::<Store>();
+        let result: std::result::Result<(), String> = match kind.as_str() {
+            "dpi" => value.parse::<usize>().map_err(|e| e.to_string()).and_then(|i| {
+                store.update(|c| c.set_device_setting(&device, |d| d.active_stage = i)).map_err(|e| e.to_string())?;
+                apply_dpi_profiles(&app, Some(&device));
+                Ok(())
+            }),
+            "aula" => value.parse::<u8>().map_err(|e| e.to_string()).and_then(|effect| {
+                let cfg = store.get();
+                let cur = cfg.device_setting(&device, |d| d.aula_lighting.clone());
+                let req = aula::LightingRequest { effect, ..cur.unwrap_or_default() };
+                let palette = commands::aula_palette_with(&cfg, &device, &req);
+                let applied = manager.aula_set_lighting(&device, &req, &palette).map_err(|e| e.to_string())?;
+                let full = aula::LightingRequest {
+                    effect: applied.effect,
+                    brightness: Some(applied.brightness),
+                    speed: Some(applied.speed),
+                    rainbow: applied.rainbow,
+                    color: req.color,
+                };
+                store.update(|c| c.set_device_setting(&device, |d| d.aula_lighting = Some(full))).map_err(|e| e.to_string())
+            }),
+            "anc" => {
+                let anc = match value.as_str() {
+                    "off" => Some(jbl::Anc::Off),
+                    "on" => Some(jbl::Anc::On),
+                    "talkthru" => Some(jbl::Anc::TalkThru),
+                    _ => None,
+                };
+                match anc {
+                    Some(anc) => manager.jbl_apply(&device, &jbl::Change { anc: Some(anc), ..Default::default() }).map(drop).map_err(|e| e.to_string()),
+                    None => Ok(()),
+                }
+            }
+            "eq" => {
+                let cfg = store.get();
+                let mut eq = cfg.equalizer(&device).unwrap_or_default();
+                match value.as_str() {
+                    "off" => eq.enabled = false,
+                    "custom" => eq.enabled = true,
+                    preset => {
+                        if let Some(p) = equalizer::PRESETS.iter().find(|p| p.id == preset) {
+                            eq = equalizer::EqSettings { enabled: true, preset: p.id.into(), gains: p.gains };
+                        }
+                    }
+                }
+                let name = manager.snapshots().into_iter().find(|s| s.id == device).map(|s| s.name).unwrap_or_default();
+                let applied = app.state::<equalizer::Equalizer>().apply(&device, jbl::AUDIO_NAME, &format!("{name} (EQ)"), &eq);
+                let saved = store.update(|c| c.set_device_setting(&device, |d| d.equalizer = Some(eq))).map_err(|e| e.to_string());
+                applied.and(saved)
+            }
+            _ => Ok(()),
+        };
+        if let Err(e) = result {
+            log::warn!("{device}: tray shortcut {kind} failed: {e}");
+        }
+        let _ = app.emit(commands::EVENT_CONFIG_CHANGED, store.get());
+        let _ = app.emit(commands::EVENT_DEVICES, commands::DeviceListPayload::build(&manager, manager.snapshots()));
+        refresh_tray_menu(&app);
+    });
 }
 
 fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
@@ -322,6 +451,9 @@ fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             line = format!("{line}     {}{}%", if charging { "⚡ " } else { "" }, b.percentage);
         }
         menu.append(&IconMenuItem::with_id(app, format!("status:{}", snap.id), &line, false, conn_icon, None::<&str>)?)?;
+        for sub in device_shortcuts(app, &snap)? {
+            menu.append(&sub)?;
+        }
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
     if !any {
@@ -786,6 +918,7 @@ pub fn apply_all_profiles(app: &tauri::AppHandle) {
     apply_device_settings(app, None);
     apply_assignment_profiles(app);
     apply_lighting_profiles(app);
+    apply_brand_profiles(app, None);
     for id in app.state::<Store>().get().settings.onboard_mode_devices.clone() {
         write_profile_to_device(app, &id);
     }
@@ -837,56 +970,61 @@ fn selected_dpi(dp: &profiles::DeviceProfile) -> Option<u16> {
     dp.dpi_stages.get(dp.active_stage.min(last)).copied()
 }
 
-/// Notices devices that come and go while the app runs — the app started at
-/// login before the receiver answered, a wireless mouse woke from sleep or
-/// was switched on — and re-applies the profile to them. A rescan happens only
-/// while something is missing; a device that is already listed is checked
-/// through the receiver's own "link established" notice, which costs no radio
-/// traffic, so this does not keep sleeping devices awake.
-/// A JBL headset forgets its lighting when switched off. Send the copy the
-/// app keeps, if the user set one and the headset's lights are on.
-fn restore_jbl_lighting(app: &tauri::AppHandle, ids: &[String]) {
-    let manager = app.state::<DeviceManager>();
-    let settings = app.state::<Store>().get().settings.jbl_lighting.clone();
-    for id in ids {
-        let Some(lighting) = settings.get(id) else { continue };
-        let lit = manager.snapshots().iter().any(|s| s.id == *id && s.jbl_status.as_ref().and_then(|j| j.lights) == Some(true));
-        if !lit {
-            continue;
-        }
-        match manager.jbl_set_lighting(id, lighting) {
-            Ok(_) => log::info!("{id}: lighting restored"),
-            Err(e) => log::warn!("{id}: could not restore the lighting: {e}"),
-        }
-    }
-}
 
-/// Starts the equalizers that were on, for every headset (or only `ids`)
-/// that has a JBL card. Off the calling thread: it waits for PipeWire.
-fn restore_equalizers(app: &tauri::AppHandle, ids: Option<&[String]>) {
-    let settings = app.state::<Store>().get().settings.equalizer.clone();
-    let wanted: Vec<(String, equalizer::EqSettings)> = settings
-        .into_iter()
-        .filter(|(id, eq)| eq.enabled && ids.is_none_or(|ids| ids.contains(id)))
-        .collect();
-    if wanted.is_empty() {
-        return;
-    }
+
+/// The profile's settings for devices outside HID++: AULA lighting, JBL
+/// lighting and the equalizer. Each is sent only when it differs from what
+/// the device has, so switching between profiles that agree costs nothing
+/// (an AULA write lands in the keyboard's flash; a JBL one flashes its
+/// lights). `only` limits it to some devices, such as a headset just
+/// switched on. Runs on its own thread: the equalizer waits for PipeWire.
+pub fn apply_brand_profiles(app: &tauri::AppHandle, only: Option<&[String]>) {
+    let only: Option<Vec<String>> = only.map(|o| o.to_vec());
     let app = app.clone();
     std::thread::spawn(move || {
         let manager = app.state::<DeviceManager>();
         let eq = app.state::<equalizer::Equalizer>();
-        for (id, settings) in wanted {
-            let Some(name) = manager.snapshots().into_iter().find(|s| s.id == id && s.capabilities.jbl).map(|s| s.name) else {
-                continue;
-            };
-            if eq.is_running(&id) {
+        let cfg = app.state::<Store>().get();
+        for snap in manager.snapshots() {
+            if snap.demo || !snap.online || only.as_ref().is_some_and(|o| !o.contains(&snap.id)) {
                 continue;
             }
-            if let Err(e) = eq.apply(&id, jbl::AUDIO_NAME, &format!("{name} (EQ)"), &settings) {
-                log::warn!("{id}: equalizer not started: {e}");
+            if snap.capabilities.aula {
+                if let Some(req) = cfg.device_setting(&snap.id, |d| d.aula_lighting.clone()) {
+                    let palette = commands::aula_palette_with(&cfg, &snap.id, &req);
+                    if !commands::aula_shows(snap.aula_lighting.as_ref(), &req, &palette) {
+                        match manager.aula_set_lighting(&snap.id, &req, &palette) {
+                            Ok(_) => log::info!("{}: profile lighting applied", snap.id),
+                            Err(e) => log::warn!("{}: profile lighting not applied: {e}", snap.id),
+                        }
+                    }
+                }
+            }
+            if snap.capabilities.jbl {
+                let lit = snap.jbl_status.as_ref().and_then(|j| j.lights) == Some(true);
+                if let Some(lighting) = cfg.jbl_lighting(&snap.id) {
+                    if lit && manager.jbl_sent_lighting(&snap.id).as_ref() != Some(&lighting) {
+                        match manager.jbl_set_lighting(&snap.id, &lighting) {
+                            Ok(_) => log::info!("{}: profile lighting applied", snap.id),
+                            Err(e) => log::warn!("{}: profile lighting not applied: {e}", snap.id),
+                        }
+                    }
+                }
+                let want = cfg.equalizer(&snap.id).unwrap_or_default();
+                let now = eq.current(&snap.id);
+                let differs = match &now {
+                    Some(cur) => !want.enabled || cur.gains != want.gains,
+                    None => want.enabled,
+                };
+                if differs {
+                    if let Err(e) = eq.apply(&snap.id, jbl::AUDIO_NAME, &format!("{} (EQ)", snap.name), &want) {
+                        log::warn!("{}: equalizer not applied: {e}", snap.id);
+                    }
+                }
             }
         }
+        let _ = app.emit(commands::EVENT_DEVICES, commands::DeviceListPayload::build(&manager, manager.snapshots()));
+        refresh_tray_menu(&app);
     });
 }
 
@@ -912,9 +1050,8 @@ fn spawn_device_watcher(app: tauri::AppHandle) {
                 // notice one being switched on or off; reading them does.
                 let jbl = manager.poll_jbl();
                 let changed = jbl.changed || changed;
-                restore_jbl_lighting(&app_for_scan, &jbl.switched_on);
                 if !jbl.switched_on.is_empty() {
-                    restore_equalizers(&app_for_scan, Some(&jbl.switched_on));
+                    apply_brand_profiles(&app_for_scan, Some(&jbl.switched_on));
                 }
                 (changed, appeared, woke)
             })

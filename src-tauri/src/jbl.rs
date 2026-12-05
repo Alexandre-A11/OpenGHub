@@ -277,6 +277,9 @@ pub struct JblHandle {
     device: HidDevice,
     pub path: String,
     pub product_id: u16,
+    /// The lighting last sent since the headset was switched on; it forgets
+    /// it when switched off.
+    sent: parking_lot::Mutex<Option<Lighting>>,
 }
 
 impl JblHandle {
@@ -287,6 +290,7 @@ impl JblHandle {
             device: api.open_path(&cpath)?,
             path: path.to_string(),
             product_id,
+            sent: Default::default(),
         })
     }
 
@@ -455,7 +459,20 @@ impl JblHandle {
             self.device.send_feature_report(&packet)?;
             std::thread::sleep(PACKET_GAP);
         }
-        self.set_lights(true)
+        self.set_lights(true)?;
+        *self.sent.lock() = Some(lighting.clone());
+        Ok(())
+    }
+
+    /// The lighting the headset shows, if this app sent it since the headset
+    /// was last switched on.
+    pub fn sent_lighting(&self) -> Option<Lighting> {
+        self.sent.lock().clone()
+    }
+
+    /// The headset was switched off, and with it its lighting.
+    pub fn forget_lighting(&self) {
+        *self.sent.lock() = None;
     }
 
     /// Applies a change, then reads the headset back so the caller sees what

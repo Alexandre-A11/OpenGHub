@@ -336,6 +336,28 @@ pub struct AulaLightingPayload {
     pub max_speed: u8,
 }
 
+/// The app's palette for an AULA keyboard with `request`'s colour in slot 0
+/// of its effect, which is where a colour pick goes.
+pub(crate) fn aula_palette_with(cfg: &crate::profiles::Config, device_id: &str, request: &crate::aula::LightingRequest) -> crate::aula::Palette {
+    let mut palette = cfg.settings.aula_palettes.get(device_id).cloned().unwrap_or_default();
+    if let (Some(rgb), false) = (request.color, request.rainbow) {
+        palette.entry(request.effect).or_insert(crate::aula::DEFAULT_PALETTE)[0] = rgb;
+    }
+    palette
+}
+
+/// Whether the keyboard already shows `request`, so a profile switch need
+/// not write its flash again.
+pub(crate) fn aula_shows(current: Option<&crate::aula::Lighting>, request: &crate::aula::LightingRequest, palette: &crate::aula::Palette) -> bool {
+    let Some(cur) = current else { return false };
+    let colour = palette.get(&cur.effect).copied().unwrap_or(crate::aula::DEFAULT_PALETTE)[cur.color_slot as usize % crate::aula::PALETTE_SLOTS];
+    cur.effect == request.effect
+        && request.brightness.is_none_or(|b| b == cur.brightness)
+        && request.speed.is_none_or(|v| v == cur.speed)
+        && cur.rainbow == request.rainbow
+        && (request.rainbow || request.color.is_none_or(|c| c == colour))
+}
+
 fn aula_payload(store: &Store, device_id: &str, lighting: crate::aula::Lighting) -> AulaLightingPayload {
     let palette = store.get().settings.aula_palettes.get(device_id).cloned().unwrap_or_default();
     let colours = palette.get(&lighting.effect).copied().unwrap_or(crate::aula::DEFAULT_PALETTE);
@@ -373,17 +395,25 @@ pub async fn aula_set_lighting(
     device_id: String,
     request: crate::aula::LightingRequest,
 ) -> Result<AulaLightingPayload> {
-    let mut palette = store.get().settings.aula_palettes.get(&device_id).cloned().unwrap_or_default();
-    if let (Some(rgb), false) = (request.color, request.rainbow) {
-        palette.entry(request.effect).or_insert(crate::aula::DEFAULT_PALETTE)[0] = rgb;
-    }
+    let palette = aula_palette_with(&store.get(), &device_id, &request);
     let lighting = manager.aula_set_lighting(&device_id, &request, &palette)?;
-    if request.color.is_some() && !request.rainbow {
-        let id = device_id.clone();
-        store.update(|c| {
-            c.settings.aula_palettes.insert(id, palette);
-        })?;
-    }
+    // The palette is the app's copy of what the board has; the full setting
+    // goes into the active profile, so each game keeps its own lighting.
+    let full = crate::aula::LightingRequest {
+        effect: lighting.effect,
+        brightness: Some(lighting.brightness),
+        speed: Some(lighting.speed),
+        rainbow: lighting.rainbow,
+        color: (!lighting.rainbow).then(|| {
+            palette.get(&lighting.effect).copied().unwrap_or(crate::aula::DEFAULT_PALETTE)
+                [lighting.color_slot as usize % crate::aula::PALETTE_SLOTS]
+        }),
+    };
+    let id = device_id.clone();
+    store.update(|c| {
+        c.settings.aula_palettes.insert(id.clone(), palette);
+        c.set_device_setting(&id, |d| d.aula_lighting = Some(full));
+    })?;
     emit_device_update(&app, &manager, &device_id);
     Ok(aula_payload(&store, &device_id, lighting))
 }
@@ -422,7 +452,7 @@ fn jbl_lighting_payload(store: &Store, device_id: &str) -> JblLightingPayload {
     JblLightingPayload {
         effects: crate::jbl::EFFECTS.to_vec(),
         max_colours: crate::jbl::MAX_COLOURS,
-        lighting: store.get().settings.jbl_lighting.get(device_id).cloned().unwrap_or_default(),
+        lighting: store.get().jbl_lighting(device_id).unwrap_or_default(),
     }
 }
 
@@ -443,9 +473,7 @@ pub async fn jbl_set_lighting(
 ) -> Result<JblLightingPayload> {
     manager.jbl_set_lighting(&device_id, &lighting)?;
     let id = device_id.clone();
-    store.update(|c| {
-        c.settings.jbl_lighting.insert(id, lighting);
-    })?;
+    store.update(|c| c.set_device_setting(&id, |d| d.jbl_lighting = Some(lighting)))?;
     emit_device_update(&app, &manager, &device_id);
     Ok(jbl_lighting_payload(&store, &device_id))
 }
@@ -467,7 +495,7 @@ fn equalizer_payload(store: &Store, eq: &crate::equalizer::Equalizer, device_id:
         bands: crate::equalizer::BANDS.to_vec(),
         max_gain: crate::equalizer::MAX_GAIN,
         presets: crate::equalizer::PRESETS.to_vec(),
-        settings: store.get().settings.equalizer.get(device_id).cloned().unwrap_or_default(),
+        settings: store.get().equalizer(device_id).unwrap_or_default(),
         active: eq.is_running(device_id),
     }
 }
@@ -499,9 +527,7 @@ pub async fn jbl_set_equalizer(
         .unwrap_or_else(|| "Headset".into());
     let result = eq.apply(&device_id, crate::jbl::AUDIO_NAME, &format!("{name} (EQ)"), &settings);
     let id = device_id.clone();
-    store.update(|c| {
-        c.settings.equalizer.insert(id, settings);
-    })?;
+    store.update(|c| c.set_device_setting(&id, |d| d.equalizer = Some(settings)))?;
     result.map_err(crate::hidpp::Error::other)?;
     Ok(equalizer_payload(&store, &eq, &device_id))
 }
@@ -1969,6 +1995,21 @@ pub async fn window_close(app: AppHandle) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_aula_profile_switch_skips_the_write_when_the_board_already_matches() {
+        use crate::aula::{Lighting, LightingRequest};
+        let cfg = crate::profiles::Config::default();
+        let req = LightingRequest { effect: 3, brightness: Some(4), speed: Some(2), color: Some([10, 20, 30]), rainbow: false };
+        let palette = aula_palette_with(&cfg, "k", &req);
+        let board = Lighting { effect: 3, brightness: 4, speed: 2, rainbow: false, color_slot: 0 };
+        assert!(aula_shows(Some(&board), &req, &palette));
+        assert!(!aula_shows(Some(&Lighting { brightness: 5, ..board.clone() }), &req, &palette));
+        assert!(!aula_shows(Some(&Lighting { effect: 4, ..board.clone() }), &req, &palette));
+        let other_colour = LightingRequest { color: Some([1, 2, 3]), ..req.clone() };
+        assert!(!aula_shows(Some(&board), &other_colour, &aula_palette_with(&cfg, "k", &req)));
+        assert!(!aula_shows(None, &req, &palette), "unknown board state is written");
+    }
 
     #[test]
     fn parses_hex_colours() {
