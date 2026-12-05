@@ -309,6 +309,10 @@ pub struct Settings {
     /// "Don't ask again" on the first-run device-permissions dialog.
     #[serde(default)]
     pub udev_setup_dismissed: bool,
+    /// AULA keyboards: device id → effect colours. The board takes its colour
+    /// table write-only, so the app keeps the copy it rewrites each time.
+    #[serde(default)]
+    pub aula_palettes: std::collections::HashMap<String, crate::aula::Palette>,
 }
 
 /// G HUB's per-device settings, kept outside the profiles.
@@ -373,6 +377,7 @@ impl Default for Settings {
             device_settings: Default::default(),
             active_profile_per_app: Default::default(),
             udev_setup_dismissed: false,
+            aula_palettes: Default::default(),
         }
     }
 }

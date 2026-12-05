@@ -4,6 +4,7 @@
   import Assignments from "$lib/views/Assignments.svelte";
   import DeviceSettings from "$lib/views/DeviceSettings.svelte";
   import Lighting from "$lib/views/Lighting.svelte";
+  import AulaLighting from "$lib/views/AulaLighting.svelte";
   import GameMode from "$lib/views/GameMode.svelte";
   import Sensitivity from "$lib/views/Sensitivity.svelte";
   import SteeringWheel from "$lib/views/SteeringWheel.svelte";
@@ -19,6 +20,8 @@
       <Sensitivity {device} />
     {:else if tab === "assignments"}
       <Assignments {device} />
+    {:else if tab === "lighting" && device.capabilities.aula}
+      <AulaLighting {device} />
     {:else if tab === "lighting"}
       <Lighting {device} />
     {:else if tab === "gamemode"}

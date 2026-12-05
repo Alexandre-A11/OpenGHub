@@ -107,6 +107,11 @@ export type TabId = "sensitivity" | "assignments" | "lighting" | "gamemode" | "w
  */
 export function tabsFor(device: Device): { id: TabId; label: string; icon: IconName }[] {
   const tabs: { id: TabId; label: string; icon: IconName }[] = [];
+  if (device.capabilities.aula) {
+    // Its own protocol: lighting only for now.
+    tabs.push({ id: "lighting", label: "Lighting", icon: "lightsync" });
+    return tabs;
+  }
   if (device.capabilities.wheel) {
     // G HUB's wheel rail: assignments, then the wheel page.
     tabs.push({ id: "assignments", label: "Assignments", icon: "assignments" });

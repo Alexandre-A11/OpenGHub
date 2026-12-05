@@ -3,6 +3,7 @@
 pub mod animation;
 pub mod apps;
 pub mod artwork;
+pub mod aula;
 pub mod autostart;
 pub mod commands;
 pub mod community;
@@ -128,6 +129,8 @@ pub fn run() {
             commands::get_device_state,
             commands::get_device_features,
             commands::set_device_dpi,
+            commands::aula_get_lighting,
+            commands::aula_set_lighting,
             commands::set_polling_rate,
             commands::set_device_lighting,
             commands::get_lighting_zones,

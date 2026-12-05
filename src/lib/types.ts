@@ -63,6 +63,42 @@ export interface Capabilities {
   gKeys?: number;
   /** M1-M3 (0x8020): G-key bindings are kept per M-key. */
   mKeys?: boolean;
+  /** An AULA keyboard, driven through its own protocol. */
+  aula?: boolean;
+}
+
+/** AULA keyboards: the lighting as read from the board. */
+export interface AulaLighting {
+  effect: number;
+  brightness: number;
+  speed: number;
+  rainbow: boolean;
+  colorSlot: number;
+}
+
+export interface AulaEffect {
+  id: number;
+  name: string;
+  /** Takes a colour (otherwise it paints its own). */
+  color: boolean;
+}
+
+export interface AulaLightingPayload {
+  effects: AulaEffect[];
+  lighting: AulaLighting;
+  /** The colour in use as #rrggbb, when the app knows it. */
+  color: string | null;
+  maxBrightness: number;
+  maxSpeed: number;
+}
+
+export interface AulaLightingRequest {
+  effect: number;
+  brightness?: number;
+  speed?: number;
+  /** [r, g, b] */
+  color?: [number, number, number];
+  rainbow?: boolean;
 }
 
 export interface FirmwareInfo {
@@ -152,6 +188,7 @@ export interface Device {
   onboardMode?: boolean | null;
   firmware?: FirmwareInfo[];
   wheel?: WheelInfo | null;
+  aulaLighting?: AulaLighting | null;
   protocolVersion: string;
   demo: boolean;
   lastError: string | null;

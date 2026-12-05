@@ -22,3 +22,8 @@
 KERNEL=="hidraw*", ATTRS{idVendor}=="046d", TAG+="uaccess"
 # The force-feedback driver for racing wheels creates a virtual wheel on uinput.
 KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
+
+# AULA F75 keyboard (Sinowealth): over the cable, and through its 2.4 GHz
+# receiver. Only these two ids, so no other keyboard on the chip is opened.
+KERNEL=="hidraw*", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="010c", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="fa09", TAG+="uaccess"

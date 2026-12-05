@@ -37,6 +37,8 @@ import type {
   UdevRuleStatus,
   FirmwareCheck,
   FirmwareInfo,
+  AulaLightingPayload,
+  AulaLightingRequest,
 } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -114,6 +116,12 @@ export const getDeviceFeatures = (deviceId: string) =>
 
 export const setDeviceDpi = (deviceId: string, dpi: number) =>
   call<DpiState>("set_device_dpi", { deviceId, dpi });
+
+export const aulaGetLighting = (deviceId: string) =>
+  call<AulaLightingPayload>("aula_get_lighting", { deviceId });
+
+export const aulaSetLighting = (deviceId: string, request: AulaLightingRequest) =>
+  call<AulaLightingPayload>("aula_set_lighting", { deviceId, request });
 
 export const setPollingRate = (deviceId: string, rateHz: number) =>
   call<ReportRateState>("set_polling_rate", { deviceId, rateHz });

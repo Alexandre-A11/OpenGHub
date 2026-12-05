@@ -11,6 +11,7 @@ use crate::hidpp::features::{self, BatteryState, DpiState, ReportRateState};
 use crate::hidpp::registry::{self, DeviceKind};
 use crate::profiles::{Assignment, MacroDef};
 use crate::remap::{self, Action, Plan};
+use crate::aula::{self, AulaHandle};
 use crate::wheel::{self, WheelHandle, WheelSettings, WheelState};
 use crate::hidpp::{self, DeviceAddress, Error, Handle, ReportKind, Result, RECEIVER_CHILD_INDICES};
 
@@ -50,6 +51,9 @@ pub struct Capabilities {
     /// M1-M3 (0x8020): G-key bindings are kept per M-key.
     #[serde(default)]
     pub m_keys: bool,
+    /// An AULA keyboard driven through its own protocol (`aula.rs`).
+    #[serde(default)]
+    pub aula: bool,
 }
 
 /// Static facts about a wheel, for the Steering Wheel page.
@@ -97,6 +101,9 @@ pub struct DeviceSnapshot {
     pub firmware: Vec<features::FirmwareInfo>,
     #[serde(default)]
     pub wheel: Option<WheelInfo>,
+    /// AULA keyboards: the lighting last read from the board.
+    #[serde(default)]
+    pub aula_lighting: Option<aula::Lighting>,
     pub protocol_version: String,
     /// Set when this entry is synthesised rather than backed by real hardware.
     pub demo: bool,
@@ -124,6 +131,7 @@ impl DeviceSnapshot {
             onboard_mode: None,
             firmware: Vec::new(),
             wheel: None,
+            aula_lighting: None,
             protocol_version: String::new(),
             demo: false,
             last_error: None,
@@ -229,6 +237,8 @@ struct Inner {
     handles: HashMap<String, Handle>,
     /// Classic wheels, keyed like `snapshots`.
     wheels: HashMap<String, WheelHandle>,
+    /// AULA keyboards, which speak their own protocol rather than HID++.
+    aula: HashMap<String, AulaHandle>,
     /// Software-mode assignment plans per device, plus the `0x8110` feature
     /// index for the mice that report through the spy.
     plans: HashMap<String, Plan>,
@@ -280,6 +290,7 @@ impl DeviceManager {
                 api,
                 handles: HashMap::new(),
                 wheels: HashMap::new(),
+                aula: HashMap::new(),
                 plans: HashMap::new(),
                 spy_index: HashMap::new(),
                 onboard_written: HashMap::new(),
@@ -1057,6 +1068,20 @@ impl DeviceManager {
         Ok(running)
     }
 
+    /// Reads an AULA keyboard's lighting from the board.
+    pub fn aula_lighting(&self, id: &str) -> Result<aula::Lighting> {
+        let mut inner = self.inner.lock();
+        let lighting = inner.aula.get(id).ok_or(Error::NotConnected)?.lighting();
+        inner.aula_result(id, lighting)
+    }
+
+    /// Changes an AULA keyboard's lighting (read, check, modify, write).
+    pub fn aula_set_lighting(&self, id: &str, req: &aula::LightingRequest, palette: &aula::Palette) -> Result<aula::Lighting> {
+        let mut inner = self.inner.lock();
+        let lighting = inner.aula.get(id).ok_or(Error::NotConnected)?.set_lighting(req, palette);
+        inner.aula_result(id, lighting)
+    }
+
     /// Ids of every connected wheel.
     pub fn wheel_ids(&self) -> Vec<String> {
         self.inner.lock().wheels.keys().cloned().collect()
@@ -1368,7 +1393,8 @@ impl Inner {
         }
 
         let endpoints = hidpp::enumerate(api);
-        let found_endpoints = !endpoints.is_empty() || !wheel::enumerate(api).is_empty();
+        let aula_paths = aula::enumerate(api);
+        let found_endpoints = !endpoints.is_empty() || !wheel::enumerate(api).is_empty() || !aula_paths.is_empty();
         // Names of devices we could see but not open, so the UI can name them.
         let mut unopenable: Vec<String> = Vec::new();
         let mut seen: Vec<String> = Vec::new();
@@ -1483,9 +1509,69 @@ impl Inner {
             seen.push(id);
         }
 
+        // AULA keyboards: own protocol; identified by reading their model byte
+        // and a valid config block (both reads the vendor app makes itself).
+        for (n, path) in aula_paths.iter().enumerate() {
+            let id = if n == 0 { format!("{:04x}:{:04x}:aula", aula::VID, aula::PID_WIRED) } else { format!("{:04x}:{:04x}:aula{n}", aula::VID, aula::PID_WIRED) };
+            let reuse = self.aula.get(&id).is_some_and(|h| h.path == *path);
+            if !reuse {
+                self.aula.remove(&id);
+                match AulaHandle::open(api, path) {
+                    Ok(h) => match h.model() {
+                        Ok(aula::MODEL_F75) => {
+                            log::info!("AULA F75 on {path}");
+                            self.aula.insert(id.clone(), h);
+                        }
+                        Ok(other) => {
+                            log::info!("AULA keyboard with model byte {other:#04x} on {path}: not an F75, left alone");
+                            continue;
+                        }
+                        Err(e) => {
+                            log::debug!("AULA keyboard on {path} did not answer: {e}");
+                            continue;
+                        }
+                    },
+                    Err(err) => {
+                        log::debug!("cannot open AULA keyboard {path}: {err}");
+                        if !unopenable.iter().any(|l| l == "AULA F75") {
+                            unopenable.push("AULA F75".into());
+                        }
+                        continue;
+                    }
+                }
+            }
+            let lighting = self.aula.get(&id).and_then(|h| h.lighting().ok());
+            let mut snapshot = self.snapshots.remove(&id).unwrap_or_else(|| {
+                let mut s = DeviceSnapshot::placeholder(
+                    &DeviceAddress {
+                        path: path.clone(),
+                        vendor_id: aula::VID,
+                        product_id: aula::PID_WIRED,
+                        device_index: hidpp::DEVICE_INDEX_WIRED,
+                        port: None,
+                    },
+                    "AULA F75".into(),
+                    DeviceKind::Keyboard,
+                );
+                s.capabilities.aula = true;
+                s.capabilities.lighting = false;
+                s.protocol_version = "aula".into();
+                s
+            });
+            snapshot.id = id.clone();
+            snapshot.online = true;
+            snapshot.connection = Connection::Wired;
+            if lighting.is_some() {
+                snapshot.aula_lighting = lighting;
+            }
+            self.snapshots.insert(id.clone(), snapshot);
+            seen.push(id);
+        }
+
         // Drop anything that disappeared, preserving the order of what remains.
         self.handles.retain(|id, _| seen.contains(id));
         self.wheels.retain(|id, _| seen.contains(id));
+        self.aula.retain(|id, _| seen.contains(id));
         self.plans.retain(|id, _| seen.contains(id));
         self.spy_index.retain(|id, _| seen.contains(id));
         self.gkey_index.retain(|id, _| seen.contains(id));
@@ -1530,6 +1616,11 @@ impl Inner {
     }
 
     fn with_handle<T>(&mut self, id: &str, f: impl FnOnce(&mut Handle) -> Result<T>) -> Result<T> {
+        // Not HID++: say so without marking the keyboard offline, which the
+        // NotConnected path below would do.
+        if self.aula.contains_key(id) {
+            return Err(Error::other("this device does not speak HID++"));
+        }
         let result = match self.handles.get_mut(id) {
             Some(handle) => f(handle),
             None => Err(Error::NotConnected),
@@ -1553,6 +1644,31 @@ impl Inner {
         if let Err(e) = &result {
             if let Some(snap) = self.snapshots.get_mut(id) {
                 snap.last_error = Some(e.to_string());
+            }
+        }
+        result
+    }
+
+    /// Caches a good AULA reading on the snapshot; on an I/O error the board
+    /// was unplugged, so drop its handle and let the next scan find it again.
+    fn aula_result(&mut self, id: &str, result: Result<aula::Lighting>) -> Result<aula::Lighting> {
+        match &result {
+            Ok(l) => {
+                if let Some(snap) = self.snapshots.get_mut(id) {
+                    snap.aula_lighting = Some(l.clone());
+                    snap.last_error = None;
+                }
+            }
+            Err(Error::Hid(_)) => {
+                self.aula.remove(id);
+                if let Some(snap) = self.snapshots.get_mut(id) {
+                    snap.online = false;
+                }
+            }
+            Err(e) => {
+                if let Some(snap) = self.snapshots.get_mut(id) {
+                    snap.last_error = Some(e.to_string());
+                }
             }
         }
         result
@@ -1825,6 +1941,7 @@ fn probe(handle: &mut Handle, snapshot: &mut DeviceSnapshot, endpoint: &hidpp::E
         wheel: false,
         g_keys: read_gkey_count(handle),
         m_keys: handle.supports(features::mkeys::ID),
+        aula: false,
     };
 
     read_dynamic_state(handle, snapshot);
