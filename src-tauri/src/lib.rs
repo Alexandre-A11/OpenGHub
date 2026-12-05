@@ -46,6 +46,16 @@ pub fn run() {
     appimage_webkit_workarounds();
 
     tauri::Builder::default()
+        // One copy only: a second launch (menu, autostart, terminal) would
+        // add a second tray icon and two processes writing to the same
+        // devices. It hands over to the running copy, which shows its window.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(DeviceManager::new())
