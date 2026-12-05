@@ -50,6 +50,9 @@ pub const SOFTWARE_ID: u8 = 0x0a;
 const ERROR_FEATURE_INDEX: u8 = 0xff;
 /// HID++ 1.0 style error sub-id.
 const ERROR_SUB_ID_V1: u8 = 0x8f;
+/// HID++ 1.0 "device connection" notification a receiver sends when a paired
+/// device links up (wakes from sleep, is switched on) or drops its link.
+const CONNECTION_SUB_ID_V1: u8 = 0x41;
 
 const IO_TIMEOUT: Duration = Duration::from_millis(1000);
 /// How long we keep draining unrelated reports while waiting for our reply.
@@ -341,6 +344,10 @@ pub struct Handle {
     /// waiting for a reply — button spy reports, battery events. Consumed by
     /// [`Handle::poll_events`].
     events: std::collections::VecDeque<Packet>,
+    /// Set when the receiver reported that this device (re)established its
+    /// radio link — it woke up or was switched on, and may have reloaded its
+    /// on-board settings. Consumed by [`Handle::take_reconnected`].
+    reconnected: bool,
 }
 
 /// Notifications older than this are dropped rather than replayed late.
@@ -360,6 +367,7 @@ impl Handle {
             unsupported: HashSet::new(),
             protocol_version: (0, 0),
             events: std::collections::VecDeque::new(),
+            reconnected: false,
         };
         handle.protocol_version = handle.ping().unwrap_or((0, 0));
         Ok(handle)
@@ -510,6 +518,7 @@ impl Handle {
             if reply.device_index != request.device_index {
                 continue;
             }
+            self.note_link_event(&reply);
             if reply.is_notification() && !reply.is_error_reply() {
                 self.queue_if_event(&buf[..n]);
                 continue;
@@ -557,6 +566,9 @@ impl Handle {
     /// Keeps a notification for `poll_events`; replies and errors are not events.
     fn queue_if_event(&mut self, raw: &[u8]) {
         if let Some(p) = Packet::parse(raw) {
+            if p.device_index == self.address.device_index {
+                self.note_link_event(&p);
+            }
             if p.is_notification() && !p.is_error_reply() && p.device_index == self.address.device_index {
                 if self.events.len() >= MAX_QUEUED_EVENTS {
                     self.events.pop_front();
@@ -566,12 +578,35 @@ impl Handle {
         }
     }
 
+    /// Remembers a receiver's "link established" notification for this device.
+    /// Byte 4 bit 6 set means the link went *down*; clear means it came up.
+    fn note_link_event(&mut self, p: &Packet) {
+        if is_link_up(p) {
+            self.reconnected = true;
+        }
+    }
+
+    /// True once after the device re-linked since the last call. Reads what
+    /// is pending first, without sending anything (so it never wakes a
+    /// sleeping device).
+    pub fn take_reconnected(&mut self) -> bool {
+        self.drain();
+        std::mem::take(&mut self.reconnected)
+    }
+
     /// Reads whatever the device has sent on its own and returns every queued
     /// notification. Non-blocking.
     pub fn poll_events(&mut self) -> Vec<Packet> {
         self.drain();
         self.events.drain(..).collect()
     }
+}
+
+/// A receiver's HID++ 1.0 connection notice saying the device's link is up.
+fn is_link_up(p: &Packet) -> bool {
+    p.kind == ReportKind::Short
+        && p.feature_index == CONNECTION_SUB_ID_V1
+        && p.params.first().is_some_and(|flags| flags & 0x40 == 0)
 }
 
 // ---------------------------------------------------------------------------
@@ -682,6 +717,17 @@ mod tests {
         // A successful reply from the same feature is not mistaken for an error.
         let ok = Packet::parse(&[REPORT_ID_SHORT, 0xff, 0x0a, 0x1a, 0x00, 0x06, 0x40]).unwrap();
         assert!(ok.as_error().is_none());
+    }
+
+    #[test]
+    fn receiver_connection_notice_is_link_up_only_when_linked() {
+        // [0x10, slot, 0x41, protocol, flags, wpid_lo, wpid_hi]
+        let up = Packet::parse(&[REPORT_ID_SHORT, 0x01, 0x41, 0x0c, 0x02, 0x74, 0x40]).unwrap();
+        assert!(is_link_up(&up));
+        let down = Packet::parse(&[REPORT_ID_SHORT, 0x01, 0x41, 0x0c, 0x42, 0x74, 0x40]).unwrap();
+        assert!(!is_link_up(&down));
+        let other = Packet::parse(&[REPORT_ID_SHORT, 0x01, 0x06, 0x00, 0x50, 0x00, 0x00]).unwrap();
+        assert!(!is_link_up(&other));
     }
 
     #[test]
