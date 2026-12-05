@@ -6,12 +6,12 @@
 
 <p align="center">
   Logitech G HUB for Linux — open source, native, no kernel module.<br>
-  DPI, polling rate, LIGHTSYNC, button assignments, macros, on-board profiles, racing wheels with force feedback, Lua scripting and firmware updates, in the interface you already know.
+  DPI, polling rate, LIGHTSYNC, button assignments, macros, on-board profiles, racing wheels with force feedback, Lua scripting and firmware updates, in the interface you already know.<br>
+  This maintained fork also drives gear from other brands, starting with the <b>AULA F75</b> keyboard.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Slyvan25/OpenGHub/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Slyvan25/OpenGHub?label=release"></a>
-  <a href="https://github.com/Slyvan25/OpenGHub/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Slyvan25/OpenGHub/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/Alexandre-A11/OpenGHub/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Alexandre-A11/OpenGHub?label=release"></a>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
 
@@ -23,9 +23,21 @@
 
 OpenGHub talks to Logitech peripherals directly over **HID++ 2.0** through `hidraw`, the way G HUB does on Windows — so the things the device itself supports work exactly as they do there, and the things G HUB does in software are done here in userspace. Built with Tauri 2, Svelte 5 and Rust.
 
+## About this fork
+
+[OpenGHub](https://github.com/Slyvan25/OpenGHub) was created by Slyvan25 and is no longer updated. This fork keeps it working and widens it to devices from other brands, each through its own protocol module next to the HID++ one.
+
+What it adds so far:
+
+- **DPI that stays put.** The selected stage is sent to the mouse when the app starts, on every profile switch, and again when a wireless mouse wakes from sleep (it reloads its on-board DPI then). Before, the mouse ran at its on-board DPI until the stage was clicked again.
+- **Starts with your session.** An app started at login before the receiver or a sleeping mouse answered used to fall back to demo devices for good. It now keeps looking and picks the hardware up as soon as it answers.
+- **One copy at a time.** Launching it again brings the running window forward instead of adding a second tray icon.
+- **AULA F75 keyboard** — lighting over the cable: the keyboard's 18 effects, brightness, speed, and a colour or colour cycle, stored on the keyboard. See [docs/aula.md](docs/aula.md).
+- **Release fixes** — the AppImage is repacked without the bundled Wayland libraries again (a newer `appimagetool` had started refusing the build).
+
 ## Install
 
-Grab the package for your distribution from the [latest release](https://github.com/Slyvan25/OpenGHub/releases/latest).
+Grab the package for your distribution from the [latest release](https://github.com/Alexandre-A11/OpenGHub/releases/latest).
 
 | Distribution | Package | Install |
 | --- | --- | --- |
@@ -50,12 +62,25 @@ Optional, for the LIGHTSYNC software effects: `gstreamer1.0-tools` + `gstreamer1
 - **Games** — a launcher that finds Steam, Heroic (Epic / GOG) and Lutris libraries.
 - **Racing wheels** — G923 and its relatives: operating range, centering spring, sensitivity, pedal curves, RPM LEDs, centre calibration, and a userspace force-feedback driver so games get real FFB. TrueForce works under Proton. A *gamepad mode* makes the wheel show up as an Xbox controller for games without wheel support (Rocket League, say).
 - **Lua scripting** — G HUB's scripting API (`OnEvent`, `PressKey`, `OutputLogMessage`, …) per profile; scripts written for G HUB run unchanged.
+- **AULA F75** — the keyboard's own lighting effects with brightness, speed and colour, written safely to its memory (other brands are added the same way).
 - **Firmware** — release notes and version checks from Logitech's own firmware packages, and updates over the standard HID++ DFU sequence.
 - **Everything else** — tray menu, launch at startup, start minimised, low-battery mode, sleep timers, left-handed layout, on-board memory mode.
 
 ## Tested hardware
 
 Developed against a **G502 LIGHTSPEED** (mouse features, on-board memory, lighting, macros, scripting) and a **G923 Racing Wheel** (PS4/PC edition: force feedback, TrueForce, shifter, pedals, gamepad mode). Any other HID++ 2.0 device should work for the features it exposes — the app reads the device's own feature list and adapts. If yours doesn't, open an issue with the output of *Device settings → HID++ features*.
+
+This fork is also tried on a **G305 LIGHTSPEED** (DPI, wake-up handling) and an **AULA F75** over its USB cable (`258a:010c`: lighting). The F75's 2.4 GHz receiver and Bluetooth are not supported yet.
+
+## Launch at startup on Hyprland, Sway and other compositors
+
+*Settings → Launch at startup* writes `~/.config/autostart/openghub.desktop`, which GNOME, KDE, XFCE and other full desktops start with the session. Hyprland (without UWSM), Sway and most bare compositors ignore that folder. Start the app from the compositor's own config instead, for example on Hyprland:
+
+```ini
+exec-once = openghub --minimized
+```
+
+(with the path to the AppImage if `openghub` is not on your `PATH`).
 
 ## Games and Proton
 
@@ -89,6 +114,7 @@ Rust 1.77+ and Node 20+. `npm run dev` serves the interface in a browser against
 - [Racing wheels](docs/wheels.md) — the classic command channel, the FFB driver, pedals, TrueForce, Proton
 - [Lighting and artwork](docs/lighting.md) — zones, software effects, where the renders come from
 - [Profiles, games and scripting](docs/profiles.md) — per-game profiles, community profiles, G HUB import, Lua
+- [AULA keyboards](docs/aula.md) — the F75 protocol, what is supported and how writes are kept safe
 - [Developing](docs/development.md)
 - [Publishing on Flathub](docs/flathub.md)
 
@@ -100,6 +126,8 @@ Please don't contribute Logitech's own files (artwork, firmware, databases): the
 
 ## Trademarks and licence
 
-OpenGHub is not affiliated with or endorsed by Logitech. G HUB, LIGHTSPEED, LIGHTSYNC and TrueForce are trademarks of Logitech.
+OpenGHub is not affiliated with or endorsed by Logitech or AULA. G HUB, LIGHTSPEED, LIGHTSYNC and TrueForce are trademarks of Logitech; AULA is a trademark of its owner.
+
+The original project is by [Slyvan25](https://github.com/Slyvan25/OpenGHub). The AULA F75 protocol was worked out by the community, notably [OpenAula](https://github.com/veekk/openaula) and [keylux-linux](https://github.com/headblade-dev/keylux-linux); OpenGHub re-implements it from their documentation.
 
 Released under the [MIT licence](LICENSE).
