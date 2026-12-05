@@ -65,6 +65,37 @@ export interface Capabilities {
   mKeys?: boolean;
   /** An AULA keyboard, driven through its own protocol. */
   aula?: boolean;
+  /** A JBL Quantum headset, driven through its dongle. */
+  jbl?: boolean;
+}
+
+export type JblAnc = "off" | "on" | "talkthru";
+export type JblSpatial = "off" | "fixed" | "headtracking";
+
+/** JBL headsets: what the headset reports. Fields are null when it did not answer. */
+export interface JblStatus {
+  connected: boolean;
+  /** Percent, in steps of 5. */
+  battery: number | null;
+  anc: JblAnc | null;
+  /** Microphone monitoring, 0 (off) to 3. */
+  sidetone: number | null;
+  lights: boolean | null;
+  spatial: JblSpatial | null;
+  /** Boom down and not muted. */
+  micActive: boolean | null;
+  /** Game/chat dial: 0 = all chat, 8 = even, 16 = all game. */
+  dial: number | null;
+  firmware: string[];
+  serial: string | null;
+}
+
+/** A change to a JBL headset; fields left out stay as they are. */
+export interface JblChange {
+  anc?: JblAnc;
+  sidetone?: number;
+  lights?: boolean;
+  spatial?: JblSpatial;
 }
 
 /** AULA keyboards: the lighting as read from the board. */
@@ -189,6 +220,7 @@ export interface Device {
   firmware?: FirmwareInfo[];
   wheel?: WheelInfo | null;
   aulaLighting?: AulaLighting | null;
+  jblStatus?: JblStatus | null;
   protocolVersion: string;
   demo: boolean;
   lastError: string | null;

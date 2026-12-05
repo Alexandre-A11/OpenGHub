@@ -4,6 +4,7 @@ pub mod animation;
 pub mod apps;
 pub mod artwork;
 pub mod aula;
+pub mod jbl;
 pub mod autostart;
 pub mod commands;
 pub mod community;
@@ -131,6 +132,8 @@ pub fn run() {
             commands::set_device_dpi,
             commands::aula_get_lighting,
             commands::aula_set_lighting,
+            commands::jbl_get_status,
+            commands::jbl_apply,
             commands::set_polling_rate,
             commands::set_device_lighting,
             commands::get_lighting_zones,
@@ -849,6 +852,9 @@ fn spawn_device_watcher(app: tauri::AppHandle) {
                 let appeared: Vec<String> = after.iter().filter(|id| !before.contains(id)).cloned().collect();
                 let changed = rescanned && (!appeared.is_empty() || after.len() != before.len() || was_demo != manager.is_demo());
                 let woke = manager.take_reconnected();
+                // Headsets keep their dongle plugged in, so a scan does not
+                // notice one being switched on or off; reading them does.
+                let changed = manager.poll_jbl() || changed;
                 (changed, appeared, woke)
             })
             .await;

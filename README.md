@@ -7,7 +7,7 @@
 <p align="center">
   Logitech G HUB for Linux — open source, native, no kernel module.<br>
   DPI, polling rate, LIGHTSYNC, button assignments, macros, on-board profiles, racing wheels with force feedback, Lua scripting and firmware updates, in the interface you already know.<br>
-  This maintained fork also drives gear from other brands, starting with the <b>AULA F75</b> keyboard.
+  This maintained fork also drives gear from other brands, starting with the <b>AULA F75</b> keyboard and the <b>JBL Quantum 910</b> headset.
 </p>
 
 <p align="center">
@@ -33,6 +33,7 @@ What it adds so far:
 - **Starts with your session.** An app started at login before the receiver or a sleeping mouse answered used to fall back to demo devices for good. It now keeps looking and picks the hardware up as soon as it answers.
 - **One copy at a time.** Launching it again brings the running window forward instead of adding a second tray icon.
 - **AULA F75 keyboard** — lighting over the cable: the keyboard's 18 effects, brightness, speed, and a colour or colour cycle, stored on the keyboard. See [docs/aula.md](docs/aula.md).
+- **JBL Quantum 910 headset** — through its dongle: noise cancelling and TalkThru, spatial sound with head tracking, sidetone and lights, plus battery, microphone and the game/chat dial. Every change is read back from the headset. See [docs/jbl.md](docs/jbl.md).
 - **Release fixes** — the AppImage is repacked without the bundled Wayland libraries again (a newer `appimagetool` had started refusing the build).
 
 ## Install
@@ -63,6 +64,7 @@ Optional, for the LIGHTSYNC software effects: `gstreamer1.0-tools` + `gstreamer1
 - **Racing wheels** — G923 and its relatives: operating range, centering spring, sensitivity, pedal curves, RPM LEDs, centre calibration, and a userspace force-feedback driver so games get real FFB. TrueForce works under Proton. A *gamepad mode* makes the wheel show up as an Xbox controller for games without wheel support (Rocket League, say).
 - **Lua scripting** — G HUB's scripting API (`OnEvent`, `PressKey`, `OutputLogMessage`, …) per profile; scripts written for G HUB run unchanged.
 - **AULA F75** — the keyboard's own lighting effects with brightness, speed and colour, written safely to its memory (other brands are added the same way).
+- **JBL Quantum 910** — noise control, spatial sound, sidetone and lights, with battery and the game/chat dial on the page.
 - **Firmware** — release notes and version checks from Logitech's own firmware packages, and updates over the standard HID++ DFU sequence.
 - **Everything else** — tray menu, launch at startup, start minimised, low-battery mode, sleep timers, left-handed layout, on-board memory mode.
 
@@ -70,7 +72,7 @@ Optional, for the LIGHTSYNC software effects: `gstreamer1.0-tools` + `gstreamer1
 
 Developed against a **G502 LIGHTSPEED** (mouse features, on-board memory, lighting, macros, scripting) and a **G923 Racing Wheel** (PS4/PC edition: force feedback, TrueForce, shifter, pedals, gamepad mode). Any other HID++ 2.0 device should work for the features it exposes — the app reads the device's own feature list and adapts. If yours doesn't, open an issue with the output of *Device settings → HID++ features*.
 
-This fork is also tried on a **G305 LIGHTSPEED** (DPI, wake-up handling) and an **AULA F75** over its USB cable (`258a:010c`: lighting). The F75's 2.4 GHz receiver and Bluetooth are not supported yet.
+This fork is also tried on a **G305 LIGHTSPEED** (DPI, wake-up handling) and an **AULA F75** over its USB cable (`258a:010c`: lighting). The F75's 2.4 GHz receiver and Bluetooth are not supported yet. The **JBL Quantum 910** is tried through its dongle (`0ecb:2088`); Bluetooth is not covered.
 
 ## Launch at startup on Hyprland, Sway and other compositors
 
@@ -115,6 +117,7 @@ Rust 1.77+ and Node 20+. `npm run dev` serves the interface in a browser against
 - [Lighting and artwork](docs/lighting.md) — zones, software effects, where the renders come from
 - [Profiles, games and scripting](docs/profiles.md) — per-game profiles, community profiles, G HUB import, Lua
 - [AULA keyboards](docs/aula.md) — the F75 protocol, what is supported and how writes are kept safe
+- [JBL Quantum headsets](docs/jbl.md) — the Quantum 910 dongle protocol and how changes are verified
 - [Developing](docs/development.md)
 - [Publishing on Flathub](docs/flathub.md)
 
@@ -126,8 +129,8 @@ Please don't contribute Logitech's own files (artwork, firmware, databases): the
 
 ## Trademarks and licence
 
-OpenGHub is not affiliated with or endorsed by Logitech or AULA. G HUB, LIGHTSPEED, LIGHTSYNC and TrueForce are trademarks of Logitech; AULA is a trademark of its owner.
+OpenGHub is not affiliated with or endorsed by Logitech, AULA or JBL. G HUB, LIGHTSPEED, LIGHTSYNC and TrueForce are trademarks of Logitech; AULA is a trademark of its owner; JBL and Quantum are trademarks of Harman International.
 
-The original project is by [Slyvan25](https://github.com/Slyvan25/OpenGHub). The AULA F75 protocol was worked out by the community, notably [OpenAula](https://github.com/veekk/openaula) and [keylux-linux](https://github.com/headblade-dev/keylux-linux); OpenGHub re-implements it from their documentation.
+The original project is by [Slyvan25](https://github.com/Slyvan25/OpenGHub). The AULA F75 protocol was worked out by the community, notably [OpenAula](https://github.com/veekk/openaula) and [keylux-linux](https://github.com/headblade-dev/keylux-linux); OpenGHub re-implements it from their documentation. The JBL Quantum report map comes from [QuantumEngine](https://github.com/sidmax7/QuantumEngine), [jbl-quantum-engine-linux](https://github.com/umarabdullah23/jbl-quantum-engine-linux) and [HeadsetControlLinux](https://github.com/AEVYEN/HeadsetControlLinux).
 
 Released under the [MIT licence](LICENSE).

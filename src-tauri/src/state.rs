@@ -12,6 +12,7 @@ use crate::hidpp::registry::{self, DeviceKind};
 use crate::profiles::{Assignment, MacroDef};
 use crate::remap::{self, Action, Plan};
 use crate::aula::{self, AulaHandle};
+use crate::jbl::{self, JblHandle};
 use crate::wheel::{self, WheelHandle, WheelSettings, WheelState};
 use crate::hidpp::{self, DeviceAddress, Error, Handle, ReportKind, Result, RECEIVER_CHILD_INDICES};
 
@@ -54,6 +55,9 @@ pub struct Capabilities {
     /// An AULA keyboard driven through its own protocol (`aula.rs`).
     #[serde(default)]
     pub aula: bool,
+    /// A JBL Quantum headset driven through its dongle (`jbl.rs`).
+    #[serde(default)]
+    pub jbl: bool,
 }
 
 /// Static facts about a wheel, for the Steering Wheel page.
@@ -104,6 +108,9 @@ pub struct DeviceSnapshot {
     /// AULA keyboards: the lighting last read from the board.
     #[serde(default)]
     pub aula_lighting: Option<aula::Lighting>,
+    /// JBL headsets: what the headset last reported.
+    #[serde(default)]
+    pub jbl_status: Option<jbl::Status>,
     pub protocol_version: String,
     /// Set when this entry is synthesised rather than backed by real hardware.
     pub demo: bool,
@@ -132,6 +139,7 @@ impl DeviceSnapshot {
             firmware: Vec::new(),
             wheel: None,
             aula_lighting: None,
+            jbl_status: None,
             protocol_version: String::new(),
             demo: false,
             last_error: None,
@@ -239,6 +247,8 @@ struct Inner {
     wheels: HashMap<String, WheelHandle>,
     /// AULA keyboards, which speak their own protocol rather than HID++.
     aula: HashMap<String, AulaHandle>,
+    /// JBL headset dongles, also outside HID++.
+    jbl: HashMap<String, JblHandle>,
     /// Software-mode assignment plans per device, plus the `0x8110` feature
     /// index for the mice that report through the spy.
     plans: HashMap<String, Plan>,
@@ -291,6 +301,7 @@ impl DeviceManager {
                 handles: HashMap::new(),
                 wheels: HashMap::new(),
                 aula: HashMap::new(),
+                jbl: HashMap::new(),
                 plans: HashMap::new(),
                 spy_index: HashMap::new(),
                 onboard_written: HashMap::new(),
@@ -1082,6 +1093,41 @@ impl DeviceManager {
         inner.aula_result(id, lighting)
     }
 
+    /// Reads everything a JBL headset reports.
+    pub fn jbl_status(&self, id: &str) -> Result<jbl::Status> {
+        let mut inner = self.inner.lock();
+        let status = Ok(inner.jbl.get(id).ok_or(Error::NotConnected)?.status());
+        inner.jbl_result(id, status)
+    }
+
+    /// Re-reads every JBL headset. True when anything on a card changed (the
+    /// headset was switched on or off, a button on it was pressed, the
+    /// battery moved), so the caller can tell the interface.
+    pub fn poll_jbl(&self) -> bool {
+        let mut inner = self.inner.lock();
+        let ids: Vec<String> = inner.jbl.keys().cloned().collect();
+        let mut changed = false;
+        for id in ids {
+            let before = inner.snapshots.get(&id).and_then(|s| s.jbl_status.clone());
+            let status = match inner.jbl.get(&id) {
+                Some(h) => h.status(),
+                None => continue,
+            };
+            if before.as_ref() != Some(&status) {
+                changed = true;
+                let _ = inner.jbl_result(&id, Ok(status));
+            }
+        }
+        changed
+    }
+
+    /// Changes JBL headset settings, then reads the headset back.
+    pub fn jbl_apply(&self, id: &str, change: &jbl::Change) -> Result<jbl::Status> {
+        let mut inner = self.inner.lock();
+        let status = inner.jbl.get(id).ok_or(Error::NotConnected)?.apply(change);
+        inner.jbl_result(id, status)
+    }
+
     /// Ids of every connected wheel.
     pub fn wheel_ids(&self) -> Vec<String> {
         self.inner.lock().wheels.keys().cloned().collect()
@@ -1394,7 +1440,9 @@ impl Inner {
 
         let endpoints = hidpp::enumerate(api);
         let aula_paths = aula::enumerate(api);
-        let found_endpoints = !endpoints.is_empty() || !wheel::enumerate(api).is_empty() || !aula_paths.is_empty();
+        let jbl_paths = jbl::enumerate(api);
+        let found_endpoints =
+            !endpoints.is_empty() || !wheel::enumerate(api).is_empty() || !aula_paths.is_empty() || !jbl_paths.is_empty();
         // Names of devices we could see but not open, so the UI can name them.
         let mut unopenable: Vec<String> = Vec::new();
         let mut seen: Vec<String> = Vec::new();
@@ -1568,10 +1616,57 @@ impl Inner {
             seen.push(id);
         }
 
+        // JBL headsets: the dongle stays plugged in while the headset is off,
+        // so the card is shown either way and goes offline with the headset.
+        for (n, (path, pid)) in jbl_paths.iter().enumerate() {
+            let id = if n == 0 { format!("{:04x}:{pid:04x}:jbl", jbl::VID) } else { format!("{:04x}:{pid:04x}:jbl{n}", jbl::VID) };
+            let reuse = self.jbl.get(&id).is_some_and(|h| h.path == *path);
+            if !reuse {
+                self.jbl.remove(&id);
+                match JblHandle::open(api, path, *pid) {
+                    Ok(h) => {
+                        log::info!("JBL Quantum 910 dongle on {path}");
+                        self.jbl.insert(id.clone(), h);
+                    }
+                    Err(err) => {
+                        log::debug!("cannot open JBL dongle {path}: {err}");
+                        if !unopenable.iter().any(|l| l == "JBL Quantum 910") {
+                            unopenable.push("JBL Quantum 910".into());
+                        }
+                        continue;
+                    }
+                }
+            }
+            let status = self.jbl.get(&id).map(|h| h.status()).unwrap_or_default();
+            let mut snapshot = self.snapshots.remove(&id).unwrap_or_else(|| {
+                let mut s = DeviceSnapshot::placeholder(
+                    &DeviceAddress {
+                        path: path.clone(),
+                        vendor_id: jbl::VID,
+                        product_id: *pid,
+                        device_index: hidpp::DEVICE_INDEX_WIRED,
+                        port: None,
+                    },
+                    "JBL Quantum 910".into(),
+                    DeviceKind::Headset,
+                );
+                s.capabilities.jbl = true;
+                s.capabilities.lighting = false;
+                s.protocol_version = "jbl".into();
+                s
+            });
+            snapshot.id = id.clone();
+            snapshot.connection = Connection::Wireless;
+            apply_jbl_status(&mut snapshot, status);
+            self.snapshots.insert(id.clone(), snapshot);
+            seen.push(id);
+        }
+
         // Drop anything that disappeared, preserving the order of what remains.
         self.handles.retain(|id, _| seen.contains(id));
         self.wheels.retain(|id, _| seen.contains(id));
         self.aula.retain(|id, _| seen.contains(id));
+        self.jbl.retain(|id, _| seen.contains(id));
         self.plans.retain(|id, _| seen.contains(id));
         self.spy_index.retain(|id, _| seen.contains(id));
         self.gkey_index.retain(|id, _| seen.contains(id));
@@ -1618,7 +1713,7 @@ impl Inner {
     fn with_handle<T>(&mut self, id: &str, f: impl FnOnce(&mut Handle) -> Result<T>) -> Result<T> {
         // Not HID++: say so without marking the keyboard offline, which the
         // NotConnected path below would do.
-        if self.aula.contains_key(id) {
+        if self.aula.contains_key(id) || self.jbl.contains_key(id) {
             return Err(Error::other("this device does not speak HID++"));
         }
         let result = match self.handles.get_mut(id) {
@@ -1644,6 +1739,31 @@ impl Inner {
         if let Err(e) = &result {
             if let Some(snap) = self.snapshots.get_mut(id) {
                 snap.last_error = Some(e.to_string());
+            }
+        }
+        result
+    }
+
+    /// Caches a JBL reading on the snapshot; an I/O error means the dongle
+    /// was unplugged, so its handle goes and the next scan finds it again.
+    fn jbl_result(&mut self, id: &str, result: Result<jbl::Status>) -> Result<jbl::Status> {
+        match &result {
+            Ok(status) => {
+                if let Some(snap) = self.snapshots.get_mut(id) {
+                    apply_jbl_status(snap, status.clone());
+                    snap.last_error = None;
+                }
+            }
+            Err(Error::Hid(_)) => {
+                self.jbl.remove(id);
+                if let Some(snap) = self.snapshots.get_mut(id) {
+                    snap.online = false;
+                }
+            }
+            Err(e) => {
+                if let Some(snap) = self.snapshots.get_mut(id) {
+                    snap.last_error = Some(e.to_string());
+                }
             }
         }
         result
@@ -1858,6 +1978,22 @@ struct MKeys {
 }
 
 /// Errors that mean the handle no longer reaches the device.
+/// Copies a JBL reading onto its card: online with the headset, battery as
+/// the headset reports it (the dongle never says whether it is charging).
+fn apply_jbl_status(snapshot: &mut DeviceSnapshot, status: jbl::Status) {
+    snapshot.online = status.connected;
+    snapshot.battery = status.battery.filter(|_| status.connected).map(|percentage| BatteryState {
+        percentage,
+        approximate: false,
+        status: features::ChargeStatus::Discharging,
+        voltage_mv: None,
+    });
+    if snapshot.serial.is_none() {
+        snapshot.serial = status.serial.clone();
+    }
+    snapshot.jbl_status = Some(status);
+}
+
 pub fn connection_lost(e: &Error) -> bool {
     matches!(e, Error::NotConnected | Error::Hid(_))
         || matches!(e, Error::Protocol(p) if p.0 == hidpp::ProtocolError::BUSY)
@@ -1942,6 +2078,7 @@ fn probe(handle: &mut Handle, snapshot: &mut DeviceSnapshot, endpoint: &hidpp::E
         g_keys: read_gkey_count(handle),
         m_keys: handle.supports(features::mkeys::ID),
         aula: false,
+        jbl: false,
     };
 
     read_dynamic_state(handle, snapshot);

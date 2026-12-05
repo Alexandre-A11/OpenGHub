@@ -9,6 +9,7 @@
   import Sensitivity from "$lib/views/Sensitivity.svelte";
   import SteeringWheel from "$lib/views/SteeringWheel.svelte";
   import Pedals from "$lib/views/Pedals.svelte";
+  import JblHeadset from "$lib/views/JblHeadset.svelte";
 
   const device = $derived(deviceStore.get(page.params.id!));
   const tab = $derived(page.params.tab);
@@ -16,7 +17,9 @@
 
 {#if device}
   {#key `${device.id}:${tab}`}
-    {#if tab === "sensitivity"}
+    {#if device.capabilities.jbl}
+      <JblHeadset {device} />
+    {:else if tab === "sensitivity"}
       <Sensitivity {device} />
     {:else if tab === "assignments"}
       <Assignments {device} />
