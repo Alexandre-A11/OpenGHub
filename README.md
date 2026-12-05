@@ -33,7 +33,7 @@ What it adds so far:
 - **Starts with your session.** An app started at login before the receiver or a sleeping mouse answered used to fall back to demo devices for good. It now keeps looking and picks the hardware up as soon as it answers.
 - **One copy at a time.** Launching it again brings the running window forward instead of adding a second tray icon.
 - **AULA F75 keyboard** — lighting over the cable: the keyboard's 18 effects, brightness, speed, and a colour or colour cycle, stored on the keyboard. See [docs/aula.md](docs/aula.md).
-- **JBL Quantum 910 headset** — through its dongle: noise cancelling and TalkThru, spatial sound with head tracking, sidetone and lights, plus battery, microphone and the game/chat dial. Every change is read back from the headset. See [docs/jbl.md](docs/jbl.md).
+- **JBL Quantum 910 headset** — through its dongle: noise cancelling and TalkThru, spatial sound with head tracking, sidetone, and lighting on the logo and ring (7 effects, up to five colours, restored when the headset is switched back on), plus battery, microphone and the game/chat dial. Every change is read back from the headset. See [docs/jbl.md](docs/jbl.md).
 - **Release fixes** — the AppImage is repacked without the bundled Wayland libraries again (a newer `appimagetool` had started refusing the build).
 
 ## Install

@@ -56,7 +56,22 @@ mod write {
     pub const SIDETONE: u8 = 0x5d;
     /// An *output* report, not a feature report; `[mode, 0xFF]`.
     pub const SPATIAL: u8 = 0x72;
+    /// `[zone, speed, colour count]`.
+    pub const LIGHT_ZONE: u8 = 0x4c;
+    /// `[zone, index, R, G, B, effect, start segment]`, one per colour.
+    pub const LIGHT_COLOUR: u8 = 0x4d;
 }
+
+/// Most colours one zone animates through. One community source sends up to
+/// ten; another found that more than five leaves the lighting controller
+/// stuck until the headset is restarted. Five is safe on both counts.
+pub const MAX_COLOURS: usize = 5;
+/// An animation cycle is ten segments; each colour starts on one.
+const SEGMENTS: usize = 10;
+/// JBL's app waits between lighting packets; packets sent faster are dropped.
+const PACKET_GAP: Duration = Duration::from_millis(20);
+/// After the lights go off, the headset ignores lighting writes for a moment.
+const LIGHTS_SETTLE: Duration = Duration::from_millis(150);
 
 /// Firmware update and internal command channels. Never written; listed so a
 /// test can prove the write ids above stay clear of them.
@@ -116,6 +131,110 @@ impl Spatial {
             Spatial::Fixed => 1,
             Spatial::HeadTracking => 2,
         }
+    }
+}
+
+/// A lighting zone. The left and right cups always mirror each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Zone {
+    Logo,
+    Ring,
+}
+
+impl Zone {
+    fn byte(self) -> u8 {
+        match self {
+            Zone::Logo => 0,
+            Zone::Ring => 1,
+        }
+    }
+}
+
+/// The seven effects JBL's app offers, by the numbers it sends.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectInfo {
+    pub id: u8,
+    pub name: &'static str,
+    /// Moves around the ring, so not offered on the logo.
+    pub ring_only: bool,
+}
+
+pub const EFFECTS: [EffectInfo; 7] = [
+    EffectInfo { id: 1, name: "Solid", ring_only: false },
+    EffectInfo { id: 0, name: "Breathing", ring_only: false },
+    EffectInfo { id: 2, name: "Wave", ring_only: false },
+    EffectInfo { id: 3, name: "Glitch", ring_only: false },
+    EffectInfo { id: 4, name: "Spin clockwise", ring_only: true },
+    EffectInfo { id: 5, name: "Spin counter-clockwise", ring_only: true },
+    EffectInfo { id: 6, name: "Rise", ring_only: true },
+];
+pub const EFFECT_SOLID: u8 = 1;
+
+/// Lighting for one zone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ZoneLighting {
+    pub effect: u8,
+    /// 25 (slow) to 100 (fast), as JBL's app offers it.
+    pub speed: u8,
+    /// 0-100. The headset has no brightness of its own, so the colours are
+    /// dimmed before they are sent; only the solid effect shows it, because
+    /// the animations run at full brightness anyway.
+    pub brightness: u8,
+    /// 1 to [`MAX_COLOURS`] colours the effect moves through.
+    pub colours: Vec<[u8; 3]>,
+}
+
+/// Both zones. The headset cannot report its lighting, so the app keeps this
+/// copy, and sends it again when the headset is switched back on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Lighting {
+    pub logo: ZoneLighting,
+    pub ring: ZoneLighting,
+}
+
+impl Default for Lighting {
+    /// JBL's own orange, steady.
+    fn default() -> Self {
+        let zone = ZoneLighting { effect: EFFECT_SOLID, speed: 50, brightness: 100, colours: vec![[255, 106, 0]] };
+        Lighting { logo: zone.clone(), ring: zone }
+    }
+}
+
+impl ZoneLighting {
+    fn validate(&self, zone: Zone) -> Result<()> {
+        let effect = EFFECTS.iter().find(|e| e.id == self.effect).ok_or_else(|| Error::other("unknown lighting effect"))?;
+        if effect.ring_only && zone == Zone::Logo {
+            return Err(Error::other(format!("the logo cannot show {}", effect.name)));
+        }
+        if self.colours.is_empty() || self.colours.len() > MAX_COLOURS {
+            return Err(Error::other(format!("a zone takes 1 to {MAX_COLOURS} colours")));
+        }
+        if !(25..=100).contains(&self.speed) || self.brightness > 100 {
+            return Err(Error::other("speed goes from 25 to 100 and brightness up to 100"));
+        }
+        Ok(())
+    }
+
+    /// The reports for this zone: its animation, then one per colour. The
+    /// colours share the ten segments of a cycle evenly.
+    fn packets(&self, zone: Zone) -> Vec<Vec<u8>> {
+        let n = self.colours.len();
+        // The headset reads the speed byte as a period: higher runs slower.
+        let speed = 125 - self.speed.clamp(25, 100);
+        let brightness = if self.effect == EFFECT_SOLID { self.brightness } else { 100 };
+        // Dim every channel by the same amount so the hue holds; a gamma
+        // curve, because half the power looks nearly as bright as all of it.
+        let scale = (brightness as f32 / 100.0).powf(2.2);
+        let dim = |c: u8| if brightness >= 100 { c } else { (c as f32 * scale).round() as u8 };
+        let mut out = vec![vec![write::LIGHT_ZONE, zone.byte(), speed, n as u8]];
+        for (i, [r, g, b]) in self.colours.iter().enumerate() {
+            out.push(vec![write::LIGHT_COLOUR, zone.byte(), i as u8, dim(*r), dim(*g), dim(*b), self.effect, (i * SEGMENTS / n) as u8]);
+        }
+        out
     }
 }
 
@@ -321,6 +440,22 @@ impl JblHandle {
         )
     }
 
+    /// Sends both zones' lighting. The headset only takes it while its lights
+    /// are off and shows it when they come on, so this switches them off,
+    /// waits out the moment in which it ignores writes, sends the frames and
+    /// switches them on again, each switch confirmed.
+    pub fn set_lighting(&self, lighting: &Lighting) -> Result<()> {
+        lighting.logo.validate(Zone::Logo)?;
+        lighting.ring.validate(Zone::Ring)?;
+        self.set_lights(false)?;
+        std::thread::sleep(LIGHTS_SETTLE);
+        for packet in lighting.logo.packets(Zone::Logo).into_iter().chain(lighting.ring.packets(Zone::Ring)) {
+            self.device.send_feature_report(&packet)?;
+            std::thread::sleep(PACKET_GAP);
+        }
+        self.set_lights(true)
+    }
+
     /// Applies a change, then reads the headset back so the caller sees what
     /// it actually took.
     pub fn apply(&self, change: &Change) -> Result<Status> {
@@ -364,7 +499,7 @@ mod tests {
 
     #[test]
     fn writes_stay_clear_of_the_firmware_and_command_channels() {
-        for id in [write::ANC, write::LIGHTS, write::SIDETONE, write::SPATIAL] {
+        for id in [write::ANC, write::LIGHTS, write::SIDETONE, write::SPATIAL, write::LIGHT_ZONE, write::LIGHT_COLOUR] {
             assert!(!FORBIDDEN.contains(&id), "{id:#04x} is forbidden");
         }
     }
@@ -377,6 +512,41 @@ mod tests {
         // Spatial sound is the exception: an output report, read back from
         // the feature report with the same id.
         assert_eq!(read::SPATIAL.0, write::SPATIAL);
+    }
+
+    #[test]
+    fn lighting_packets_match_the_report_sizes_and_share_the_cycle() {
+        let zone = ZoneLighting { effect: 4, speed: 100, brightness: 100, colours: vec![[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15]] };
+        let p = zone.packets(Zone::Ring);
+        // The descriptor declares 3 bytes for 0x4c and 7 for 0x4d, after the id.
+        assert_eq!(p[0], vec![0x4c, 1, 25, 5]);
+        assert!(p[1..].iter().all(|f| f.len() == 8 && f[0] == 0x4d && f[1] == 1 && f[6] == 4));
+        assert_eq!(p[1..].iter().map(|f| f[7]).collect::<Vec<_>>(), vec![0, 2, 4, 6, 8]);
+        assert_eq!(&p[3][3..6], &[7, 8, 9]);
+    }
+
+    #[test]
+    fn lighting_is_checked_before_anything_is_sent() {
+        let ok = ZoneLighting { effect: 1, speed: 50, brightness: 100, colours: vec![[255, 0, 0]] };
+        assert!(ok.validate(Zone::Logo).is_ok());
+        let spin = ZoneLighting { effect: 4, ..ok.clone() };
+        assert!(spin.validate(Zone::Logo).is_err(), "spins only run around the ring");
+        assert!(spin.validate(Zone::Ring).is_ok());
+        let too_many = ZoneLighting { colours: vec![[0, 0, 0]; MAX_COLOURS + 1], ..ok.clone() };
+        assert!(too_many.validate(Zone::Ring).is_err());
+        assert!(ZoneLighting { colours: vec![], ..ok.clone() }.validate(Zone::Ring).is_err());
+        assert!(ZoneLighting { effect: 7, ..ok.clone() }.validate(Zone::Ring).is_err());
+        assert!(ZoneLighting { speed: 10, ..ok }.validate(Zone::Ring).is_err());
+    }
+
+    #[test]
+    fn solid_colours_dim_without_changing_hue_and_animations_do_not() {
+        let solid = ZoneLighting { effect: EFFECT_SOLID, speed: 50, brightness: 50, colours: vec![[200, 100, 0]] };
+        let f = &solid.packets(Zone::Logo)[1];
+        assert!(f[3] < 200 && f[4] < 100 && f[5] == 0);
+        assert!((f[3] as f32 / f[4] as f32 - 2.0).abs() < 0.05);
+        let wave = ZoneLighting { effect: 2, ..solid };
+        assert_eq!(&wave.packets(Zone::Logo)[1][3..6], &[200, 100, 0]);
     }
 
     #[test]

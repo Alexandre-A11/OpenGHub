@@ -1103,10 +1103,10 @@ impl DeviceManager {
     /// Re-reads every JBL headset. True when anything on a card changed (the
     /// headset was switched on or off, a button on it was pressed, the
     /// battery moved), so the caller can tell the interface.
-    pub fn poll_jbl(&self) -> bool {
+    pub fn poll_jbl(&self) -> JblPoll {
         let mut inner = self.inner.lock();
         let ids: Vec<String> = inner.jbl.keys().cloned().collect();
-        let mut changed = false;
+        let mut poll = JblPoll::default();
         for id in ids {
             let before = inner.snapshots.get(&id).and_then(|s| s.jbl_status.clone());
             let status = match inner.jbl.get(&id) {
@@ -1114,11 +1114,24 @@ impl DeviceManager {
                 None => continue,
             };
             if before.as_ref() != Some(&status) {
-                changed = true;
+                poll.changed = true;
+                if status.connected && !before.as_ref().is_some_and(|b| b.connected) {
+                    poll.switched_on.push(id.clone());
+                }
                 let _ = inner.jbl_result(&id, Ok(status));
             }
         }
-        changed
+        poll
+    }
+
+    /// Sends a JBL headset's lighting, then reads the headset back.
+    pub fn jbl_set_lighting(&self, id: &str, lighting: &jbl::Lighting) -> Result<jbl::Status> {
+        let mut inner = self.inner.lock();
+        let status = {
+            let h = inner.jbl.get(id).ok_or(Error::NotConnected)?;
+            h.set_lighting(lighting).map(|_| h.status())
+        };
+        inner.jbl_result(id, status)
     }
 
     /// Changes JBL headset settings, then reads the headset back.
@@ -1978,6 +1991,15 @@ struct MKeys {
 }
 
 /// Errors that mean the handle no longer reaches the device.
+/// What one pass over the JBL headsets found.
+#[derive(Debug, Default)]
+pub struct JblPoll {
+    /// Something on a card changed.
+    pub changed: bool,
+    /// Headsets that were just switched on (or first seen switched on).
+    pub switched_on: Vec<String>,
+}
+
 /// Copies a JBL reading onto its card: online with the headset, battery as
 /// the headset reports it (the dongle never says whether it is charging).
 fn apply_jbl_status(snapshot: &mut DeviceSnapshot, status: jbl::Status) {

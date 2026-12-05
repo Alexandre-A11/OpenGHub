@@ -6,6 +6,7 @@
 //!     cargo run --example jbl -- --sidetone 0-3
 //!     cargo run --example jbl -- --lights on|off
 //!     cargo run --example jbl -- --spatial off|fixed|headtracking
+//!     cargo run --example jbl -- --colour ff6a00 [--effect 0-6]
 //!
 //! A write flag changes that one setting through the same call the app uses,
 //! then reads everything back.
@@ -57,6 +58,18 @@ fn main() {
             change.spatial = Some(
                 serde_json::from_value(v).expect("--spatial takes off, fixed or headtracking"),
             );
+        }
+        if let Some(hex) = arg(&args, "--colour") {
+            let rgb = u32::from_str_radix(hex.trim_start_matches('#'), 16).expect("--colour takes rrggbb");
+            let colour = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8];
+            let effect: u8 = arg(&args, "--effect").map(|e| e.parse().expect("--effect takes 0-6")).unwrap_or(jbl::EFFECT_SOLID);
+            let zone = jbl::ZoneLighting { effect, speed: 50, brightness: 100, colours: vec![colour] };
+            let lighting = jbl::Lighting { logo: jbl::ZoneLighting { effect: if effect > 3 { jbl::EFFECT_SOLID } else { effect }, ..zone.clone() }, ring: zone };
+            println!("  sending lighting {lighting:?}");
+            match h.set_lighting(&lighting) {
+                Ok(()) => println!("  lighting sent, lights on"),
+                Err(e) => println!("  lighting failed: {e}"),
+            }
         }
         if change.anc.is_some()
             || change.sidetone.is_some()
