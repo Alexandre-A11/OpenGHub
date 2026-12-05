@@ -238,7 +238,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         .ok_or_else(|| tauri::Error::AssetNotFound("tray icon".into()))?;
     TrayIconBuilder::with_id("main")
         .icon(tray_icon)
-        .tooltip("OpenGHub")
+        .tooltip("OpenGHub Plus")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| {
