@@ -40,6 +40,21 @@ Installed games that the database does not list become their own application
 feature of a device the same in every profile: it is copied from the active profile on lock, on
 every save, and into profiles created later.
 
+**Other brands follow the profile too.** The AULA keyboard's lighting, the JBL headset's
+lighting and its equalizer are kept per profile, like the Logitech settings. A game profile
+uses Desktop's until it is changed there; from then on it has its own. On a switch, only what
+differs is sent: the AULA keyboard's flash is not rewritten when it already shows the profile's
+effect, the headset's lighting is sent only while its lights are on, and the equalizer is
+retuned in place. The lighting lock covers the AULA and JBL lighting as well.
+
+## Tray shortcuts
+
+The tray menu has a submenu per device for the settings worth changing mid-game, with the
+current value ticked: **DPI** for mice with more than one stage (not in on-board memory mode),
+the AULA keyboard's **Lighting** effect, and the JBL headset's **Noise control** and
+**Equalizer** (off, a preset, or the custom curve). A choice is applied and saved into the
+active profile, and the app's pages update with it.
+
 ## The Games tab
 
 G HUB's Games tab is a launcher: every installed game as a poster tile, filtered by store.

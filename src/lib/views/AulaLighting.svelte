@@ -73,9 +73,12 @@
     colorTimer = setTimeout(() => void send({ color: hexToRgb(hex), rainbow: false }), 400);
   }
 
+  // Re-read the board when its lighting changes from elsewhere: a profile
+  // switch or the tray.
   $effect(() => {
     void device.id;
-    void load();
+    void device.aulaLighting;
+    if (!busy) void load();
     return () => clearTimeout(colorTimer);
   });
 </script>

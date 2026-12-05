@@ -417,6 +417,12 @@ export interface DeviceProfile {
   animation?: Animation | null;
   /** Command lighting colours by group; "" = no colour. */
   commandColors?: Record<string, string>;
+  /** AULA keyboards: this profile's lighting. Kept by the backend. */
+  aulaLighting?: unknown;
+  /** JBL headsets: this profile's lighting. Kept by the backend. */
+  jblLighting?: JblLighting | null;
+  /** Headsets equalized on the PC: this profile's equalizer. */
+  equalizer?: EqSettings | null;
 }
 
 /** An entry from Logitech's public application database. */

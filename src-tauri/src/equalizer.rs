@@ -174,6 +174,8 @@ fn set_default_sink(name: &str) {
 }
 
 struct Running {
+    /// What the output is tuned to now.
+    settings: EqSettings,
     child: Child,
     node: String,
     target: String,
@@ -187,6 +189,14 @@ pub struct Equalizer {
 }
 
 impl Equalizer {
+    /// The settings the equalizer runs with, `None` when it is off.
+    pub fn current(&self, device_id: &str) -> Option<EqSettings> {
+        if !self.is_running(device_id) {
+            return None;
+        }
+        self.running.lock().get(device_id).map(|r| r.settings.clone())
+    }
+
     pub fn is_running(&self, device_id: &str) -> bool {
         self.running.lock().get_mut(device_id).is_some_and(|r| matches!(r.child.try_wait(), Ok(None)))
     }
@@ -203,7 +213,11 @@ impl Equalizer {
         if self.is_running(device_id) {
             let node = self.running.lock().get(device_id).map(|r| r.node.clone());
             if let Some(node) = node {
-                return set_gains(&node, &gains);
+                set_gains(&node, &gains)?;
+                if let Some(r) = self.running.lock().get_mut(device_id) {
+                    r.settings = EqSettings { gains, ..settings.clone() };
+                }
+                return Ok(());
             }
         }
         self.stop(device_id);
@@ -245,7 +259,8 @@ impl Equalizer {
             set_default_sink(&node);
         }
         log::info!("{device_id}: equalizer on, as {node} in front of {target}");
-        self.running.lock().insert(device_id.to_string(), Running { child, node, target, config: path });
+        let settings = EqSettings { gains, ..settings.clone() };
+        self.running.lock().insert(device_id.to_string(), Running { settings, child, node, target, config: path });
         Ok(())
     }
 

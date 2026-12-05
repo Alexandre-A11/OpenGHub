@@ -157,6 +157,15 @@ pub struct DeviceProfile {
     /// empty string is G HUB's NO COLOR. Groups not listed use the game's own.
     #[serde(default)]
     pub command_colors: std::collections::HashMap<String, String>,
+    /// AULA keyboards: the lighting for this profile, every field filled in.
+    #[serde(default)]
+    pub aula_lighting: Option<crate::aula::LightingRequest>,
+    /// JBL headsets: the lighting for this profile.
+    #[serde(default)]
+    pub jbl_lighting: Option<crate::jbl::Lighting>,
+    /// Headsets equalized on the PC: the equalizer for this profile.
+    #[serde(default)]
+    pub equalizer: Option<crate::equalizer::EqSettings>,
 }
 
 /// Copies the fields of one lockable feature from `from` into `to`.
@@ -168,6 +177,8 @@ pub fn copy_feature(from: &DeviceProfile, to: &mut DeviceProfile, feature: &str)
             to.per_key = from.per_key.clone();
             to.animation = from.animation.clone();
             to.command_colors = from.command_colors.clone();
+            to.aula_lighting = from.aula_lighting.clone();
+            to.jbl_lighting = from.jbl_lighting.clone();
         }
         "assignments" => {
             to.assignments = from.assignments.clone();
@@ -185,6 +196,34 @@ pub fn copy_feature(from: &DeviceProfile, to: &mut DeviceProfile, feature: &str)
 }
 
 impl Config {
+    /// A per-device value from the active profile, or from the desktop
+    /// default when the active profile has none, as a new G HUB profile
+    /// starts from the default's settings.
+    pub fn device_setting<T>(&self, device_id: &str, pick: impl Fn(&DeviceProfile) -> Option<T>) -> Option<T> {
+        let get = |id: &str| self.profiles.iter().find(|p| p.id == id).and_then(|p| p.devices.get(device_id)).and_then(&pick);
+        get(&self.active_profile).or_else(|| get("default"))
+    }
+
+    /// Changes a per-device value in the active profile.
+    pub fn set_device_setting(&mut self, device_id: &str, change: impl FnOnce(&mut DeviceProfile)) {
+        let active = self.active_profile.clone();
+        if let Some(p) = self.profiles.iter_mut().find(|p| p.id == active) {
+            change(p.devices.entry(device_id.to_string()).or_default());
+        }
+        self.propagate_locks(device_id, &active);
+    }
+
+    /// The JBL lighting for this profile; before lighting followed profiles
+    /// it was kept per headset, which still counts as the fallback.
+    pub fn jbl_lighting(&self, device_id: &str) -> Option<crate::jbl::Lighting> {
+        self.device_setting(device_id, |d| d.jbl_lighting.clone()).or_else(|| self.settings.jbl_lighting.get(device_id).cloned())
+    }
+
+    /// The equalizer for this profile, with the same fallback.
+    pub fn equalizer(&self, device_id: &str) -> Option<crate::equalizer::EqSettings> {
+        self.device_setting(device_id, |d| d.equalizer.clone()).or_else(|| self.settings.equalizer.get(device_id).cloned())
+    }
+
     /// Spreads the locked features of `device_id` from profile `source` to
     /// every other profile, creating the device entry where missing.
     pub fn propagate_locks(&mut self, device_id: &str, source: &str) {
@@ -506,6 +545,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_game_profile_falls_back_to_the_default_until_it_has_its_own() {
+        let mut cfg = Config::default();
+        let mut game = cfg.profiles[0].clone();
+        game.id = "game".into();
+        game.devices.clear();
+        cfg.profiles.push(game);
+        let dev = "0ecb:2088:jbl";
+        let footsteps = crate::equalizer::EqSettings { enabled: true, preset: "footsteps".into(), gains: crate::equalizer::PRESETS[2].gains };
+        cfg.set_device_setting(dev, |d| d.equalizer = Some(crate::equalizer::EqSettings::default()));
+        cfg.active_profile = "game".into();
+        assert_eq!(cfg.equalizer(dev), Some(crate::equalizer::EqSettings::default()), "inherits the default");
+        cfg.set_device_setting(dev, |d| d.equalizer = Some(footsteps.clone()));
+        assert_eq!(cfg.equalizer(dev), Some(footsteps));
+        cfg.active_profile = "default".into();
+        assert_eq!(cfg.equalizer(dev), Some(crate::equalizer::EqSettings::default()), "the default keeps its own");
+    }
+
+    #[test]
+    fn headset_settings_from_before_profiles_still_count() {
+        let mut cfg = Config::default();
+        let dev = "0ecb:2088:jbl";
+        assert_eq!(cfg.jbl_lighting(dev), None);
+        cfg.settings.jbl_lighting.insert(dev.into(), crate::jbl::Lighting::default());
+        assert_eq!(cfg.jbl_lighting(dev), Some(crate::jbl::Lighting::default()));
+    }
+
+    #[test]
     fn locked_features_spread_to_every_profile() {
         let mut cfg = Config::default();
         let mut game = cfg.profiles[0].clone();
@@ -550,6 +616,9 @@ mod tests {
                 game_mode_keys: None,
                 animation: None,
                 command_colors: Default::default(),
+                aula_lighting: None,
+                jbl_lighting: None,
+                equalizer: None,
             },
         );
         let text = serde_json::to_string(&cfg).unwrap();

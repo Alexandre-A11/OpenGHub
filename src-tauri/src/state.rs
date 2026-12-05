@@ -1110,7 +1110,13 @@ impl DeviceManager {
         for id in ids {
             let before = inner.snapshots.get(&id).and_then(|s| s.jbl_status.clone());
             let status = match inner.jbl.get(&id) {
-                Some(h) => h.status(),
+                Some(h) => {
+                    let status = h.status();
+                    if !status.connected {
+                        h.forget_lighting();
+                    }
+                    status
+                }
                 None => continue,
             };
             if before.as_ref() != Some(&status) {
@@ -1122,6 +1128,12 @@ impl DeviceManager {
             }
         }
         poll
+    }
+
+    /// The lighting a JBL headset shows, if the app sent it since the headset
+    /// was switched on.
+    pub fn jbl_sent_lighting(&self, id: &str) -> Option<jbl::Lighting> {
+        self.inner.lock().jbl.get(id).and_then(|h| h.sent_lighting())
     }
 
     /// Sends a JBL headset's lighting, then reads the headset back.
