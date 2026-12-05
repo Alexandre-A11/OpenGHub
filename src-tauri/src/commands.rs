@@ -408,6 +408,48 @@ pub async fn jbl_apply(
     Ok(status)
 }
 
+/// What a JBL headset's lighting section needs: the effects, the colour
+/// limit and the lighting the app last sent (the headset cannot report it).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JblLightingPayload {
+    pub effects: Vec<crate::jbl::EffectInfo>,
+    pub max_colours: usize,
+    pub lighting: crate::jbl::Lighting,
+}
+
+fn jbl_lighting_payload(store: &Store, device_id: &str) -> JblLightingPayload {
+    JblLightingPayload {
+        effects: crate::jbl::EFFECTS.to_vec(),
+        max_colours: crate::jbl::MAX_COLOURS,
+        lighting: store.get().settings.jbl_lighting.get(device_id).cloned().unwrap_or_default(),
+    }
+}
+
+#[tauri::command]
+pub async fn jbl_get_lighting(store: State<'_, Store>, device_id: String) -> Result<JblLightingPayload> {
+    Ok(jbl_lighting_payload(&store, &device_id))
+}
+
+/// Sends a JBL headset's lighting and keeps it, so it can be sent again when
+/// the headset is switched back on.
+#[tauri::command]
+pub async fn jbl_set_lighting(
+    app: AppHandle,
+    manager: State<'_, DeviceManager>,
+    store: State<'_, Store>,
+    device_id: String,
+    lighting: crate::jbl::Lighting,
+) -> Result<JblLightingPayload> {
+    manager.jbl_set_lighting(&device_id, &lighting)?;
+    let id = device_id.clone();
+    store.update(|c| {
+        c.settings.jbl_lighting.insert(id, lighting);
+    })?;
+    emit_device_update(&app, &manager, &device_id);
+    Ok(jbl_lighting_payload(&store, &device_id))
+}
+
 /// Sets the USB polling rate in Hz (125 / 250 / 500 / 1000, plus 2–8 kHz on
 /// devices exposing feature `0x8061`). Returns the rate actually applied.
 #[tauri::command]

@@ -8,13 +8,23 @@
    * buttons on the headset.
    */
   import * as api from "$lib/api";
+  import ColorPicker, { hexToRgb, rgbToHex } from "$lib/components/ColorPicker.svelte";
   import DeviceArt from "$lib/components/DeviceArt.svelte";
   import DeviceWorkspace from "$lib/components/DeviceWorkspace.svelte";
   import Segmented from "$lib/components/Segmented.svelte";
   import Slider from "$lib/components/Slider.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
   import { ui } from "$lib/stores/ui.svelte";
-  import type { Device, JblAnc, JblChange, JblSpatial, JblStatus } from "$lib/types";
+  import type {
+    Device,
+    JblAnc,
+    JblChange,
+    JblLighting,
+    JblLightingPayload,
+    JblSpatial,
+    JblStatus,
+    JblZone,
+  } from "$lib/types";
 
   interface Props {
     device: Device;
@@ -40,6 +50,84 @@
   const online = $derived(status?.connected ?? false);
   /** Dial position as the share of game audio, 0-100. */
   const gameShare = $derived(status?.dial == null ? null : Math.round((status.dial / 16) * 100));
+
+  // Lighting: the headset cannot report it, so this edits the app's copy and
+  // sends it whole. Each send switches the lights off and on, so edits are
+  // gathered for a moment and sent once.
+  let lightingInfo = $state<JblLightingPayload | null>(null);
+  let lighting = $state<JblLighting | null>(null);
+  let zone = $state<JblZone>("ring");
+  let selected = $state(0);
+  let lightingTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const zoneOptions: { value: JblZone; label: string }[] = [
+    { value: "logo", label: "Logo" },
+    { value: "ring", label: "Ring" },
+  ];
+  const current = $derived(lighting ? lighting[zone] : null);
+  const effects = $derived(lightingInfo?.effects.filter((e) => zone === "ring" || !e.ringOnly) ?? []);
+  const solid = $derived(current?.effect === 1);
+
+  async function loadLighting() {
+    try {
+      // Clone the reply before it becomes reactive state: a state proxy
+      // cannot be cloned.
+      const info = await api.jblGetLighting(device.id);
+      lighting = structuredClone(info.lighting);
+      lightingInfo = info;
+    } catch (e) {
+      ui.toast(api.errorMessage(e), "error");
+    }
+  }
+
+  function sendLighting(delay = 500) {
+    clearTimeout(lightingTimer);
+    lightingTimer = setTimeout(async () => {
+      if (!lighting) return;
+      try {
+        lightingInfo = await api.jblSetLighting(device.id, $state.snapshot(lighting));
+      } catch (e) {
+        ui.toast(api.errorMessage(e), "error");
+      }
+    }, delay);
+  }
+
+  function pickZone(next: JblZone) {
+    zone = next;
+    selected = 0;
+  }
+
+  function pickEffect(id: number) {
+    if (!current) return;
+    current.effect = id;
+    sendLighting(0);
+  }
+
+  function pickColour(hex: string) {
+    if (!current) return;
+    current.colours[selected] = hexToRgb(hex);
+    sendLighting();
+  }
+
+  function addColour() {
+    if (!current || !lightingInfo || current.colours.length >= lightingInfo.maxColours) return;
+    current.colours.push([...current.colours[selected]]);
+    selected = current.colours.length - 1;
+    sendLighting();
+  }
+
+  function removeColour() {
+    if (!current || current.colours.length <= 1) return;
+    current.colours.splice(selected, 1);
+    selected = Math.max(0, selected - 1);
+    sendLighting();
+  }
+
+  $effect(() => {
+    void device.id;
+    void loadLighting();
+    return () => clearTimeout(lightingTimer);
+  });
 
   function take(next: JblStatus) {
     status = next;
@@ -111,12 +199,66 @@
           <Toggle checked={status.lights} disabled={busy} onchange={(on: boolean) => send({ lights: on })} />
         </div>
       {/if}
+
+      {#if current && lightingInfo}
+        <div class="group">
+          <Segmented value={zone} options={zoneOptions} onselect={pickZone} />
+          <label class="field">
+            <span class="sub">Effect</span>
+            <select value={current.effect} onchange={(e) => pickEffect(Number(e.currentTarget.value))}>
+              {#each effects as fx (fx.id)}
+                <option value={fx.id}>{fx.name}</option>
+              {/each}
+            </select>
+          </label>
+
+          <div class="swatches">
+            {#each current.colours as [r, g, b], i (i)}
+              <button
+                class="swatch"
+                class:active={i === selected}
+                style:background={rgbToHex(r, g, b)}
+                aria-label="Colour {i + 1}"
+                onclick={() => (selected = i)}
+              ></button>
+            {/each}
+            {#if current.colours.length < lightingInfo.maxColours}
+              <button class="swatch add" aria-label="Add a colour" onclick={addColour}>+</button>
+            {/if}
+            {#if current.colours.length > 1}
+              <button class="swatch add" aria-label="Remove this colour" onclick={removeColour}>−</button>
+            {/if}
+          </div>
+          <ColorPicker
+            value={rgbToHex(...(current.colours[selected] ?? current.colours[0]))}
+            onchange={pickColour}
+          />
+
+          {#if solid}
+            <Slider
+              label="Brightness"
+              min={0}
+              max={100}
+              bind:value={current.brightness}
+              onchange={() => sendLighting(0)}
+            />
+          {:else}
+            <Slider label="Speed" min={25} max={100} bind:value={current.speed} onchange={() => sendLighting(0)} />
+          {/if}
+          <p class="hint">
+            The headset forgets its lighting when switched off; OpenGHub sends it again when it comes back.
+          </p>
+        </div>
+      {/if}
     {/if}
   {/snippet}
 
   {#snippet stage()}
     <div class="stage">
-      <div class="art"><DeviceArt kind="headset" glow={online && status?.lights ? "#ff6a00" : null} /></div>
+      <div class="art"><DeviceArt
+          kind="headset"
+          glow={online && status?.lights && lighting ? rgbToHex(...lighting.ring.colours[0]) : null}
+        /></div>
       <p class="name">{device.name}</p>
       {#if status && online}
         <dl class="facts">
@@ -152,6 +294,50 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .sub {
+    font-size: 12px;
+    color: var(--text-dimmer);
+  }
+
+  select {
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg-raised, transparent);
+    color: inherit;
+    font-size: 13px;
+  }
+
+  .swatches {
+    display: flex;
+    gap: 8px;
+  }
+
+  .swatch {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid var(--line-strong);
+  }
+
+  .swatch.active {
+    border-color: var(--text, #fff);
+  }
+
+  .swatch.add {
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    line-height: 1;
   }
 
   .row {

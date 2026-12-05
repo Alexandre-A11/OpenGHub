@@ -134,6 +134,8 @@ pub fn run() {
             commands::aula_set_lighting,
             commands::jbl_get_status,
             commands::jbl_apply,
+            commands::jbl_get_lighting,
+            commands::jbl_set_lighting,
             commands::set_polling_rate,
             commands::set_device_lighting,
             commands::get_lighting_zones,
@@ -834,6 +836,24 @@ fn selected_dpi(dp: &profiles::DeviceProfile) -> Option<u16> {
 /// while something is missing; a device that is already listed is checked
 /// through the receiver's own "link established" notice, which costs no radio
 /// traffic, so this does not keep sleeping devices awake.
+/// A JBL headset forgets its lighting when switched off. Send the copy the
+/// app keeps, if the user set one and the headset's lights are on.
+fn restore_jbl_lighting(app: &tauri::AppHandle, ids: &[String]) {
+    let manager = app.state::<DeviceManager>();
+    let settings = app.state::<Store>().get().settings.jbl_lighting.clone();
+    for id in ids {
+        let Some(lighting) = settings.get(id) else { continue };
+        let lit = manager.snapshots().iter().any(|s| s.id == *id && s.jbl_status.as_ref().and_then(|j| j.lights) == Some(true));
+        if !lit {
+            continue;
+        }
+        match manager.jbl_set_lighting(id, lighting) {
+            Ok(_) => log::info!("{id}: lighting restored"),
+            Err(e) => log::warn!("{id}: could not restore the lighting: {e}"),
+        }
+    }
+}
+
 fn spawn_device_watcher(app: tauri::AppHandle) {
     const INTERVAL: Duration = Duration::from_secs(4);
     tauri::async_runtime::spawn(async move {
@@ -854,7 +874,9 @@ fn spawn_device_watcher(app: tauri::AppHandle) {
                 let woke = manager.take_reconnected();
                 // Headsets keep their dongle plugged in, so a scan does not
                 // notice one being switched on or off; reading them does.
-                let changed = manager.poll_jbl() || changed;
+                let jbl = manager.poll_jbl();
+                let changed = jbl.changed || changed;
+                restore_jbl_lighting(&app_for_scan, &jbl.switched_on);
                 (changed, appeared, woke)
             })
             .await;

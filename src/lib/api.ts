@@ -7,6 +7,8 @@
  */
 import type {
   JblChange,
+  JblLighting,
+  JblLightingPayload,
   JblStatus,
   OnboardSlot,
   BatteryEvent,
@@ -128,6 +130,11 @@ export const aulaSetLighting = (deviceId: string, request: AulaLightingRequest) 
 export const jblGetStatus = (deviceId: string) => call<JblStatus>("jbl_get_status", { deviceId });
 
 export const jblApply = (deviceId: string, change: JblChange) => call<JblStatus>("jbl_apply", { deviceId, change });
+
+export const jblGetLighting = (deviceId: string) => call<JblLightingPayload>("jbl_get_lighting", { deviceId });
+
+export const jblSetLighting = (deviceId: string, lighting: JblLighting) =>
+  call<JblLightingPayload>("jbl_set_lighting", { deviceId, lighting });
 
 export const setPollingRate = (deviceId: string, rateHz: number) =>
   call<ReportRateState>("set_polling_rate", { deviceId, rateHz });

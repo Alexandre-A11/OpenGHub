@@ -90,6 +90,37 @@ export interface JblStatus {
   serial: string | null;
 }
 
+export type JblZone = "logo" | "ring";
+
+/** One lighting zone: an effect running through 1-5 colours. */
+export interface JblZoneLighting {
+  effect: number;
+  /** 25 (slow) to 100 (fast). */
+  speed: number;
+  /** 0-100; only the solid effect shows it. */
+  brightness: number;
+  colours: [number, number, number][];
+}
+
+export interface JblLighting {
+  logo: JblZoneLighting;
+  ring: JblZoneLighting;
+}
+
+export interface JblEffectInfo {
+  id: number;
+  name: string;
+  /** Moves around the ring, so not offered on the logo. */
+  ringOnly: boolean;
+}
+
+export interface JblLightingPayload {
+  effects: JblEffectInfo[];
+  maxColours: number;
+  /** What the app last sent; the headset cannot report its lighting. */
+  lighting: JblLighting;
+}
+
 /** A change to a JBL headset; fields left out stay as they are. */
 export interface JblChange {
   anc?: JblAnc;
