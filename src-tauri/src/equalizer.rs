@@ -46,17 +46,33 @@ impl Default for EqSettings {
 pub struct Preset {
     pub id: &'static str,
     pub name: &'static str,
+    /// "general" (games, films, voice) or "music", for grouping in the UI.
+    pub group: &'static str,
     pub gains: [f32; 10],
 }
 
-pub const PRESETS: [Preset; 6] = [
-    Preset { id: "flat", name: "Flat", gains: [0.0; 10] },
-    Preset { id: "bass", name: "Bass boost", gains: [6.0, 5.0, 4.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
+const G: &str = "general";
+const M: &str = "music";
+
+/// Bands: 31, 62, 125, 250, 500 Hz, 1, 2, 4, 8, 16 kHz. The music curves are
+/// the usual genre shapes, kept within +6 dB so the pre-gain does not make
+/// everything much quieter.
+pub const PRESETS: [Preset; 14] = [
+    Preset { id: "flat", name: "Flat", group: G, gains: [0.0; 10] },
+    Preset { id: "bass", name: "Bass boost", group: G, gains: [6.0, 5.0, 4.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] },
     // Footsteps and reloads live around 2-4 kHz; the rumble below hides them.
-    Preset { id: "footsteps", name: "Footsteps", gains: [-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 3.0, 4.0, 3.0, 1.0] },
-    Preset { id: "voice", name: "Voice", gains: [-3.0, -2.0, -1.0, 0.0, 2.0, 3.0, 3.0, 2.0, 0.0, -1.0] },
-    Preset { id: "movies", name: "Movies", gains: [4.0, 3.0, 1.0, 0.0, -1.0, 0.0, 1.0, 2.0, 3.0, 3.0] },
-    Preset { id: "treble", name: "Treble boost", gains: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 3.0, 4.0, 5.0] },
+    Preset { id: "footsteps", name: "Footsteps", group: G, gains: [-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 3.0, 4.0, 3.0, 1.0] },
+    Preset { id: "voice", name: "Voice", group: G, gains: [-3.0, -2.0, -1.0, 0.0, 2.0, 3.0, 3.0, 2.0, 0.0, -1.0] },
+    Preset { id: "movies", name: "Movies", group: G, gains: [4.0, 3.0, 1.0, 0.0, -1.0, 0.0, 1.0, 2.0, 3.0, 3.0] },
+    Preset { id: "treble", name: "Treble boost", group: G, gains: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 3.0, 4.0, 5.0] },
+    Preset { id: "rock", name: "Rock", group: M, gains: [5.0, 4.0, 3.0, 1.0, -1.0, -1.0, 1.0, 3.0, 4.0, 4.0] },
+    Preset { id: "pop", name: "Pop", group: M, gains: [-1.0, 0.0, 2.0, 3.0, 4.0, 3.0, 1.0, 0.0, -1.0, -1.0] },
+    Preset { id: "electronic", name: "Electronic", group: M, gains: [5.0, 4.0, 2.0, 0.0, -2.0, 1.0, 0.0, 2.0, 4.0, 5.0] },
+    Preset { id: "hiphop", name: "Hip-hop", group: M, gains: [6.0, 5.0, 2.0, 3.0, -1.0, -1.0, 1.0, 0.0, 2.0, 3.0] },
+    Preset { id: "jazz", name: "Jazz", group: M, gains: [3.0, 2.0, 1.0, 2.0, -1.0, -1.0, 0.0, 1.0, 2.0, 3.0] },
+    Preset { id: "classical", name: "Classical", group: M, gains: [4.0, 3.0, 2.0, 1.0, -1.0, -1.0, 0.0, 2.0, 3.0, 4.0] },
+    Preset { id: "acoustic", name: "Acoustic", group: M, gains: [4.0, 3.0, 2.0, 1.0, 1.0, 1.0, 2.0, 3.0, 2.0, 1.0] },
+    Preset { id: "loudness", name: "Loudness (low volume)", group: M, gains: [6.0, 4.0, 1.0, 0.0, -2.0, 0.0, -1.0, -3.0, 4.0, 2.0] },
 ];
 
 /// The output's filter nodes: a pre-gain, then one biquad per band (a shelf

@@ -67,7 +67,7 @@ JBL's app does not send the equalizer to the headset: recordings of it show no w
 - Moving a band retunes the running filter through `pw-cli set-param`, without a restart or a gap in the sound.
 - The pre-gain leaves headroom for the largest boost, so boosting a band does not clip; the price is that the rest gets quieter by the same amount.
 - Only filters built into PipeWire are used. The client is tied to the app (`PR_SET_PDEATHSIG`), so it goes away even if the app crashes, and the equalizer comes back with the app and when the headset is switched on.
-- Presets: Flat, Bass boost, Footsteps, Voice, Movies, Treble boost.
+- Presets for games and films: Flat, Bass boost, Footsteps, Voice, Movies, Treble boost. For music: Rock, Pop, Electronic, Hip-hop, Jazz, Classical, Acoustic, and Loudness for listening quietly. The music curves stay within +6 dB, so the pre-gain costs little volume.
 
 The filter-chain names its input and output explicitly: the pre-gain is a mixer with eight inputs, and left to guess, PipeWire wires none of them.
 

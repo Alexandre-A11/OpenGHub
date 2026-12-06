@@ -334,9 +334,16 @@
                 {#if eq.preset === "custom"}
                   <option value="custom">Custom</option>
                 {/if}
-                {#each eqInfo.presets as p (p.id)}
-                  <option value={p.id}>{p.name}</option>
-                {/each}
+                <optgroup label="Games and films">
+                  {#each eqInfo.presets.filter((p) => p.group !== "music") as p (p.id)}
+                    <option value={p.id}>{p.name}</option>
+                  {/each}
+                </optgroup>
+                <optgroup label="Music">
+                  {#each eqInfo.presets.filter((p) => p.group === "music") as p (p.id)}
+                    <option value={p.id}>{p.name}</option>
+                  {/each}
+                </optgroup>
               </select>
             </label>
             {#each eqInfo.bands as hz, i (hz)}

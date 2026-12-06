@@ -134,6 +134,8 @@ export interface EqSettings {
 export interface EqPreset {
   id: string;
   name: string;
+  /** "general" (games, films, voice) or "music". */
+  group: string;
   gains: number[];
 }
 

@@ -342,7 +342,10 @@ fn device_shortcuts(app: &tauri::AppHandle, snap: &state::DeviceSnapshot) -> tau
         let eq = cfg.equalizer(&snap.id).unwrap_or_default();
         let sub = Submenu::new(app, "Equalizer", true)?;
         sub.append(&item("eq", "off", "Off", !eq.enabled)?)?;
-        for p in equalizer::PRESETS {
+        for (i, p) in equalizer::PRESETS.iter().enumerate() {
+            if i > 0 && p.group != equalizer::PRESETS[i - 1].group {
+                sub.append(&tauri::menu::PredefinedMenuItem::separator(app)?)?;
+            }
             sub.append(&item("eq", p.id, p.name, eq.enabled && eq.preset == p.id)?)?;
         }
         if eq.enabled && eq.preset == "custom" {
