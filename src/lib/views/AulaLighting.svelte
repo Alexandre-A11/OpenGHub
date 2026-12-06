@@ -18,7 +18,9 @@
   import * as api from "$lib/api";
   import { hexToRgb } from "$lib/components/ColorPicker.svelte";
   import ColorPicker from "$lib/components/ColorPicker.svelte";
+  import AulaBoard from "$lib/components/AulaBoard.svelte";
   import DeviceWorkspace from "$lib/components/DeviceWorkspace.svelte";
+  import { effectFrame } from "$lib/aula-preview";
   import Slider from "$lib/components/Slider.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
   import { ui } from "$lib/stores/ui.svelte";
@@ -47,7 +49,6 @@
   let colorTimer: ReturnType<typeof setTimeout> | undefined;
   /** Per-key painting: the colours on screen, and whether a drag is going on. */
   let keys = $state<AulaKeyColours>({});
-  let painting = $state(false);
   let keysTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** React to sound. */
@@ -84,9 +85,6 @@
   const effects = $derived((data?.effects ?? []).filter((e) => e.id !== PER_KEY));
   const allLeds = $derived((data?.layout ?? []).flat().flatMap((k) => (k.led === null ? [] : [k.led])));
 
-  function rgbToHex([r, g, b]: [number, number, number]) {
-    return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
-  }
   const off = $derived(data?.lighting.effect === 0);
 
   function take(payload: AulaLightingPayload) {
@@ -181,6 +179,57 @@
     clearTimeout(colorTimer);
     colorTimer = setTimeout(() => void send({ color: hexToRgb(hex), rainbow: false }), 400);
   }
+
+  /** The Lighting tab's picture: the effect, the sound frames or the painted keys. */
+  let preview = $state<AulaKeyColours>({});
+  const reducedMotion = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  $effect(() => {
+    if (mode !== "effects" || !data) return;
+    const lighting = data.lighting;
+    const leds = allLeds;
+    if (soundOn) {
+      // The frames the app streams to the keyboard, about 15 a second.
+      let alive = true;
+      const poll = async () => {
+        while (alive) {
+          const frame = await api.aulaSoundFrame(device.id).catch(() => null);
+          if (!alive) break;
+          preview = frame ?? {};
+          await new Promise((r) => setTimeout(r, 70));
+        }
+      };
+      void poll();
+      return () => {
+        alive = false;
+      };
+    }
+    if (lighting.effect === PER_KEY) {
+      preview = { ...keys };
+      return;
+    }
+    const rgb = hexToRgb(color);
+    const takes = !!activeEffect?.color;
+    const draw = (t: number) => {
+      preview = effectFrame(leds, lighting, rgb, takes, data!.maxBrightness, data!.maxSpeed, t);
+    };
+    if (reducedMotion) {
+      draw(0);
+      return;
+    }
+    let frame = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      // About 30 frames a second is plenty for a picture.
+      if (now - last > 33) {
+        last = now;
+        draw(now / 1000);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  });
 
   // Re-read the board when its lighting changes from elsewhere: a profile
   // switch or the tray.
@@ -355,46 +404,26 @@
   {/snippet}
 
   {#snippet stage()}
-    {#if mode === "perkey" && data}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="stage" onpointerup={() => (painting = false)} onpointerleave={() => (painting = false)}>
-        <div class="board">
-          {#each data.layout as row, r (r)}
-            <div class="krow">
-              {#each row as key, i (i)}
-                {#if key.led === null && key.label === ""}
-                  <span class="gap" style:--w={key.width}></span>
-                {:else}
-                  <button
-                    class="key"
-                    class:dark={key.led === null || !keys[key.led]}
-                    style:--w={key.width}
-                    style:--c={key.led !== null && keys[key.led] ? rgbToHex(keys[key.led]) : "transparent"}
-                    disabled={key.led === null}
-                    title={key.label}
-                    onpointerdown={(e) => {
-                      e.preventDefault();
-                      painting = true;
-                      paint(key.led);
-                    }}
-                    onpointerenter={() => painting && paint(key.led)}
-                  >{key.label}</button>
-                {/if}
-              {/each}
-            </div>
-          {/each}
-        </div>
-        <p class="hint">{custom ? "Per-key colours on" : "Paint a key to switch the keyboard to these colours"}</p>
-      </div>
-    {:else}
     <div class="stage">
-      <div class="glow" style:--glow={off ? "transparent" : data?.lighting.rainbow ? "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" : color}></div>
-      <p class="name">{device.name}</p>
       {#if data}
-        <p class="hint">{soundOn ? "Reacting to sound" : activeEffect?.name ?? (custom ? "Custom (per key)" : "Unknown effect")}</p>
+        {#if mode === "perkey"}
+          <AulaBoard layout={data.layout} colours={keys} onpaint={paint} />
+          <p class="hint">{custom ? "Per-key colours on" : "Paint a key to switch the keyboard to these colours"}</p>
+        {:else}
+          <AulaBoard layout={data.layout} colours={preview} />
+          <p class="name">{device.name}</p>
+          <p class="hint">
+            {#if soundOn}
+              Reacting to sound{sound?.running ? "" : " (starting…)"}
+            {:else if custom}
+              Per-key colours
+            {:else}
+              {activeEffect?.name ?? "Unknown effect"}{off ? "" : " · preview, the keyboard's own animation may differ"}
+            {/if}
+          </p>
+        {/if}
       {/if}
     </div>
-    {/if}
   {/snippet}
 </DeviceWorkspace>
 
@@ -517,55 +546,6 @@
     cursor: pointer;
   }
 
-  .board {
-    --u: clamp(26px, 3.4vw, 46px);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 14px;
-    border: 1px solid var(--line-strong);
-    border-radius: 14px;
-    user-select: none;
-    touch-action: none;
-  }
-
-  .krow {
-    display: flex;
-    gap: 4px;
-  }
-
-  .gap {
-    width: calc(var(--w) * var(--u) + (var(--w) - 1) * 4px);
-    flex: none;
-  }
-
-  .key {
-    width: calc(var(--w) * var(--u) + (var(--w) - 1) * 4px);
-    height: var(--u);
-    flex: none;
-    padding: 0 2px;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--c) 70%, transparent);
-    box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent);
-    font-size: 10px;
-    font-weight: 700;
-    overflow: hidden;
-    white-space: nowrap;
-    cursor: crosshair;
-  }
-
-  .key.dark {
-    background: transparent;
-    box-shadow: none;
-    color: var(--text-dimmer);
-  }
-
-  .key:disabled {
-    cursor: default;
-    opacity: 0.5;
-  }
-
   .stage {
     display: flex;
     flex-direction: column;
@@ -573,16 +553,6 @@
     justify-content: center;
     gap: 10px;
     height: 100%;
-  }
-
-  .glow {
-    width: min(70%, 640px);
-    height: 140px;
-    border-radius: 18px;
-    border: 1px solid var(--line-strong);
-    background: var(--glow);
-    opacity: 0.85;
-    filter: saturate(1.1);
   }
 
   .name {

@@ -468,6 +468,13 @@ pub async fn aula_get_sound(
     Ok(aula_sound_payload(&app, &store, &manager, &device_id))
 }
 
+/// The keys as the sound-reactive effect last painted them, for the preview;
+/// none when it is not running.
+#[tauri::command]
+pub async fn aula_sound_frame(app: AppHandle, device_id: String) -> Result<Option<crate::aula::KeyColours>> {
+    Ok(app.state::<crate::aula_fx::SoundFx>().shown(&device_id))
+}
+
 /// Saves the sound-reactive settings and starts, updates or stops the effect.
 /// Stopping writes the profile's lighting back.
 #[tauri::command]

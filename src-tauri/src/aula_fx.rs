@@ -310,6 +310,8 @@ struct Run {
     /// Write the profile's lighting back when the run ends.
     restore: Arc<AtomicBool>,
     settings: Arc<Mutex<SoundSettings>>,
+    /// The frame last sent, for the preview in the app.
+    shown: Arc<Mutex<KeyColours>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -327,6 +329,11 @@ impl SoundFx {
         self.runs.lock().contains_key(id)
     }
 
+    /// What the running effect last put on the keys.
+    pub fn shown(&self, id: &str) -> Option<KeyColours> {
+        self.runs.lock().get(id).map(|r| r.shown.lock().clone())
+    }
+
     /// Starts the effect, or changes the settings of the running one.
     pub fn start(&self, app: &tauri::AppHandle, id: &str, settings: SoundSettings) -> Result<()> {
         let mut runs = self.runs.lock();
@@ -342,9 +349,11 @@ impl SoundFx {
             stop: Arc::new(AtomicBool::new(false)),
             restore: Arc::new(AtomicBool::new(true)),
             settings: Arc::new(Mutex::new(settings)),
+            shown: Arc::new(Mutex::new(KeyColours::new())),
             thread: None,
         };
         let (stop, restore, shared) = (Arc::clone(&run.stop), Arc::clone(&run.restore), Arc::clone(&run.settings));
+        let shown = Arc::clone(&run.shown);
         runs.insert(id.to_string(), run);
         let (app, id) = (app.clone(), id.to_string());
         let thread_id = id.clone();
@@ -352,7 +361,7 @@ impl SoundFx {
             .name("aula-sound".into())
             .spawn(move || {
                 let id = thread_id;
-                let ended = stream(&app, &id, &stop, &shared);
+                let ended = stream(&app, &id, &stop, &shared, &shown);
                 if let Err(e) = &ended {
                     // Most likely unplugged: nothing to restore, and no retry.
                     log::warn!("{id}: sound-reactive lighting stopped: {e}");
@@ -418,7 +427,13 @@ pub fn turn_off_for_lighting(app: &tauri::AppHandle, id: &str) -> Result<()> {
 }
 
 /// Puts the keyboard in per-key mode, then streams until told to stop.
-fn stream(app: &tauri::AppHandle, id: &str, stop: &AtomicBool, settings: &Mutex<SoundSettings>) -> Result<()> {
+fn stream(
+    app: &tauri::AppHandle,
+    id: &str,
+    stop: &AtomicBool,
+    settings: &Mutex<SoundSettings>,
+    shown: &Mutex<KeyColours>,
+) -> Result<()> {
     let manager = app.state::<DeviceManager>();
     // Live frames only show in the per-key effect. The keys start dark; the
     // brightness stays what the keyboard has.
@@ -434,6 +449,7 @@ fn stream(app: &tauri::AppHandle, id: &str, stop: &AtomicBool, settings: &Mutex<
         last = started;
         let keys = frame(&mut state, &audio.levels(), &settings.lock().clone(), dt);
         manager.aula_stream(id, &keys)?;
+        *shown.lock() = keys;
         if let Some(rest) = FRAME.checked_sub(started.elapsed()) {
             std::thread::sleep(rest);
         }

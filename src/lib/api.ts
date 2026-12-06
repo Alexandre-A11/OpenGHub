@@ -47,6 +47,7 @@ import type {
   AulaLightingRequest,
   AulaKeymap,
   AulaKeymapPayload,
+  AulaKeyColours,
   AulaSoundPayload,
   AulaSoundSettings,
 } from "./types";
@@ -142,6 +143,8 @@ export const aulaGetSound = (deviceId: string) => call<AulaSoundPayload>("aula_g
 
 export const aulaSetSound = (deviceId: string, settings: AulaSoundSettings) =>
   call<AulaSoundPayload>("aula_set_sound", { deviceId, settings });
+
+export const aulaSoundFrame = (deviceId: string) => call<AulaKeyColours | null>("aula_sound_frame", { deviceId });
 
 export const jblGetStatus = (deviceId: string) => call<JblStatus>("jbl_get_status", { deviceId });
 
