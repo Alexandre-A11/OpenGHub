@@ -111,6 +111,7 @@ export function tabsFor(device: Device): { id: TabId; label: string; icon: IconN
     // Its own protocol: the firmware effects, and colours painted per key.
     tabs.push({ id: "lighting", label: "Lighting", icon: "lightsync" });
     tabs.push({ id: "perkey", label: "Per key", icon: "keycap" });
+    tabs.push({ id: "assignments", label: "Assignments", icon: "assignments" });
     return tabs;
   }
   if (device.capabilities.jbl) {

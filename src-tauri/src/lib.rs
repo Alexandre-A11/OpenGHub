@@ -4,6 +4,7 @@ pub mod animation;
 pub mod apps;
 pub mod artwork;
 pub mod aula;
+pub mod aula_keymap;
 pub mod equalizer;
 pub mod jbl;
 pub mod autostart;
@@ -134,6 +135,8 @@ pub fn run() {
             commands::set_device_dpi,
             commands::aula_get_lighting,
             commands::aula_set_lighting,
+            commands::aula_get_keymap,
+            commands::aula_set_keymap,
             commands::jbl_get_status,
             commands::jbl_apply,
             commands::jbl_get_lighting,

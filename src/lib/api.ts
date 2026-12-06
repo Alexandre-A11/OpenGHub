@@ -45,6 +45,8 @@ import type {
   FirmwareInfo,
   AulaLightingPayload,
   AulaLightingRequest,
+  AulaKeymap,
+  AulaKeymapPayload,
 } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -128,6 +130,11 @@ export const aulaGetLighting = (deviceId: string) =>
 
 export const aulaSetLighting = (deviceId: string, request: AulaLightingRequest) =>
   call<AulaLightingPayload>("aula_set_lighting", { deviceId, request });
+
+export const aulaGetKeymap = (deviceId: string) => call<AulaKeymapPayload>("aula_get_keymap", { deviceId });
+
+export const aulaSetKeymap = (deviceId: string, keymap: AulaKeymap) =>
+  call<AulaKeymapPayload>("aula_set_keymap", { deviceId, keymap });
 
 export const jblGetStatus = (deviceId: string) => call<JblStatus>("jbl_get_status", { deviceId });
 
