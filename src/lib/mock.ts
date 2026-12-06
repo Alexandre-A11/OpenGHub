@@ -5,7 +5,35 @@
  * so the UI can be built and reviewed without hardware. Mirrors the shape of the
  * real commands exactly — nothing here is reachable from the packaged app.
  */
-import type { Config, Device, DeviceProfile, LightingRequest } from "./types";
+import brands from "./mock-brands.json";
+import type {
+  AulaKeyColours,
+  AulaKeymap,
+  AulaLightingRequest,
+  AulaSoundSettings,
+  Config,
+  Device,
+  DeviceProfile,
+  EqSettings,
+  JblChange,
+  JblLighting,
+  JblStatus,
+  LightingRequest,
+} from "./types";
+
+/** The demo JBL headset's state (declared before the device list uses it). */
+const jblStatus: JblStatus = {
+  connected: true,
+  battery: 65,
+  anc: "on",
+  sidetone: 1,
+  lights: true,
+  spatial: "off",
+  micActive: true,
+  dial: 8,
+  firmware: ["01.04.00", "00.10.02"],
+  serial: "DEMO0000910",
+};
 
 const devices: Device[] = [
   makeDevice("demo-g502", "G502 LIGHTSPEED", "mouse", 0x407f, {
@@ -44,7 +72,31 @@ const devices: Device[] = [
   makeDevice("demo-litra-2", "LITRA BEAM", "light", 0xc901, { zones: 1 }),
   makeDevice("demo-yeti-gx", "Yeti GX", "microphone", 0x0ade, { zones: 1 }),
   makeDevice("demo-g923", "G923 Racing Wheel", "wheel", 0xc267, { wheel: true }),
+  brandDevice("demo-aula", "AULA F75", "keyboard", 0x258a, 0x010c, "wired", { aula: true }),
+  brandDevice("demo-aula-rx", "AULA F75 (2.4 GHz)", "keyboard", 0x3554, 0xfa09, "receiver", { aula: true, aulaReceiver: true }, 80),
+  brandDevice("demo-jbl", "JBL Quantum 910", "headset", 0x0ecb, 0x2088, "receiver", { jbl: true }),
 ];
+
+/** AULA and JBL gear: driven by their own protocols, not HID++. */
+function brandDevice(
+  id: string,
+  name: string,
+  kind: Device["kind"],
+  vendorId: number,
+  productId: number,
+  connection: Device["connection"],
+  caps: Partial<Device["capabilities"]>,
+  battery?: number,
+): Device {
+  const d = makeDevice(id, name, kind, productId, { connection, battery });
+  d.vendorId = vendorId;
+  d.protocolVersion = "";
+  d.firmware = [];
+  d.capabilities = { ...d.capabilities, gameMode: false, ...caps };
+  if (caps.aula) d.aulaLighting = { effect: 1, brightness: 7, speed: 2, rainbow: false, colorSlot: 0 };
+  if (caps.jbl) d.jblStatus = { ...jblStatus };
+  return d;
+}
 
 interface Options {
   connection?: Device["connection"];
@@ -232,6 +284,51 @@ export function mockListen(event: string, handler: (payload: unknown) => void): 
 
 function emit(event: string, payload: unknown) {
   listeners.get(event)?.forEach((fn) => fn(payload));
+}
+
+// ---- AULA / JBL state ------------------------------------------------------
+
+const aulaColour = new Map<string, string>();
+const aulaKeys = new Map<string, AulaKeyColours>();
+const aulaKeymaps = new Map<string, AulaKeymap>();
+const aulaSound = new Map<string, AulaSoundSettings>();
+let jblLighting: JblLighting = structuredClone(brands.jbl.lighting) as JblLighting;
+let eqSettings: EqSettings = structuredClone(brands.equalizer.settings) as EqSettings;
+
+function aulaPayload(id: string) {
+  const d = device(id);
+  return {
+    effects: brands.aula.effects,
+    lighting: structuredClone(d.aulaLighting!),
+    color: aulaColour.get(id) ?? "#ff0000",
+    maxBrightness: brands.aula.maxBrightness,
+    maxSpeed: brands.aula.maxSpeed,
+    layout: brands.aula.layout,
+    keys: structuredClone(aulaKeys.get(id) ?? {}),
+  };
+}
+
+function aulaKeymapPayload(id: string) {
+  const keymap = aulaKeymaps.get(id) ?? { base: {}, fn: {}, macros: [] };
+  // Each event is four bytes, two per character (down and up), plus a header.
+  const macroBytes = keymap.macros.reduce((n, m) => n + 8 + m.name.length + m.text.length * 8, 0);
+  return {
+    layout: brands.aula.layout,
+    keymap: structuredClone(keymap),
+    macroBytes,
+    macroLimit: brands.aula.macroLimit,
+    fnKey: brands.aula.fnKey,
+  };
+}
+
+function aulaSoundPayload(id: string) {
+  const settings = aulaSound.get(id) ?? (structuredClone(brands.aula.sound) as AulaSoundSettings);
+  const wired = !device(id).capabilities.aulaReceiver;
+  return { settings: structuredClone(settings), running: settings.enabled && wired, wired };
+}
+
+function rgbHex([r, g, b]: [number, number, number]) {
+  return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
 }
 
 function device(id: string): Device {
@@ -684,6 +781,74 @@ export async function mockInvoke<T>(command: string, args: Record<string, unknow
 
     case "window_toggle_maximize":
       return false as T;
+
+    case "aula_get_lighting":
+      return aulaPayload(args.deviceId as string) as T;
+
+    case "aula_set_lighting": {
+      const id = args.deviceId as string;
+      const req = args.request as AulaLightingRequest;
+      const d = device(id);
+      aulaSound.get(id) && (aulaSound.get(id)!.enabled = false);
+      d.aulaLighting = {
+        effect: req.effect,
+        brightness: req.brightness ?? d.aulaLighting!.brightness,
+        speed: req.speed ?? d.aulaLighting!.speed,
+        rainbow: req.rainbow ?? (req.color ? false : d.aulaLighting!.rainbow),
+        colorSlot: 0,
+      };
+      if (req.color) aulaColour.set(id, rgbHex(req.color));
+      if (req.keys) aulaKeys.set(id, structuredClone(req.keys));
+      emit("device-updated", structuredClone(d));
+      return aulaPayload(id) as T;
+    }
+
+    case "aula_get_keymap":
+      return aulaKeymapPayload(args.deviceId as string) as T;
+
+    case "aula_set_keymap":
+      aulaKeymaps.set(args.deviceId as string, structuredClone(args.keymap as AulaKeymap));
+      return aulaKeymapPayload(args.deviceId as string) as T;
+
+    case "aula_get_sound":
+      return aulaSoundPayload(args.deviceId as string) as T;
+
+    case "aula_set_sound": {
+      const id = args.deviceId as string;
+      const settings = args.settings as AulaSoundSettings;
+      if (settings.enabled && device(id).capabilities.aulaReceiver) {
+        throw "sound-reactive lighting needs the keyboard on its USB cable";
+      }
+      aulaSound.set(id, structuredClone(settings));
+      return aulaSoundPayload(id) as T;
+    }
+
+    case "jbl_get_status":
+      return structuredClone(jblStatus) as T;
+
+    case "jbl_apply": {
+      Object.assign(jblStatus, args.change as JblChange);
+      const d = device(args.deviceId as string);
+      d.jblStatus = structuredClone(jblStatus);
+      emit("device-updated", structuredClone(d));
+      return structuredClone(jblStatus) as T;
+    }
+
+    case "jbl_get_lighting":
+    case "jbl_set_lighting":
+      if (command === "jbl_set_lighting") jblLighting = structuredClone(args.lighting as JblLighting);
+      return { effects: brands.jbl.effects, maxColours: brands.jbl.maxColours, lighting: structuredClone(jblLighting) } as T;
+
+    case "jbl_get_equalizer":
+    case "jbl_set_equalizer":
+      if (command === "jbl_set_equalizer") eqSettings = structuredClone(args.settings as EqSettings);
+      return {
+        bands: brands.equalizer.bands,
+        maxGain: brands.equalizer.maxGain,
+        presets: brands.equalizer.presets,
+        settings: structuredClone(eqSettings),
+        active: eqSettings.enabled,
+      } as T;
 
     default:
       throw `unknown command '${command}'`;
