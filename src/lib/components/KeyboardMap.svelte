@@ -4,6 +4,7 @@
    * (G HUB's Freestyle and Game Mode pickers). Purely presentational — the
    * caller decides what a "paint" means and supplies the colours.
    */
+  import { t } from "$lib/i18n.svelte";
   import type { Key } from "$lib/keyboards/g915";
 
   interface Props {
@@ -67,7 +68,7 @@
   onpointerup={up}
   onpointercancel={() => (drag = null)}
   role="application"
-  aria-label="Keyboard"
+  aria-label={t("Keyboard")}
 >
   {#each keys as k (k.id)}
     {@const colour = fill[k.id]}

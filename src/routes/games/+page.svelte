@@ -8,6 +8,7 @@
    * Sources are whatever is on this machine: Steam, Heroic (Epic / GOG),
    * Lutris, and executables the user added by hand.
    */
+  import { t } from "$lib/i18n.svelte";
   import { goto } from "$app/navigation";
   import * as api from "$lib/api";
   import Icon from "$lib/components/Icon.svelte";
@@ -95,7 +96,7 @@
     error = null;
     try {
       games = await api.getGames(refresh);
-      if (refresh) ui.toast(`Found ${games.length} game${games.length === 1 ? "" : "s"}.`, "success", 2500);
+      if (refresh) ui.toast(t(games.length === 1 ? "Found {n} game." : "Found {n} games.", { n: games.length }), "success", 2500);
     } catch (e) {
       error = api.errorMessage(e);
     } finally {
@@ -120,7 +121,7 @@
     launching = g.id;
     try {
       await api.launchGame(g.id);
-      ui.toast(`Starting ${g.name}…`, "success", 3000);
+      ui.toast(t("Starting {name}…", { name: g.name }), "success", 3000);
     } catch (e) {
       ui.toast(api.errorMessage(e), "error", 6000);
     } finally {
@@ -168,7 +169,7 @@
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const picked = await open({
-        title: kind === "exec" ? "Choose the game's executable" : "Choose a cover image",
+        title: t(kind === "exec" ? "Choose the game's executable" : "Choose a cover image"),
         multiple: false,
         directory: false,
         filters: kind === "cover" ? [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }] : undefined,
@@ -208,13 +209,13 @@
   }
 
   function relative(secs: number): string {
-    if (!secs) return "Never played";
+    if (!secs) return t("Never played");
     const d = (Date.now() / 1000 - secs) / 86400;
-    if (d < 1) return "Played today";
-    if (d < 2) return "Played yesterday";
-    if (d < 30) return `Played ${Math.floor(d)} days ago`;
-    if (d < 365) return `Played ${Math.floor(d / 30)} months ago`;
-    return `Played ${Math.floor(d / 365)} years ago`;
+    if (d < 1) return t("Played today");
+    if (d < 2) return t("Played yesterday");
+    if (d < 30) return t("Played {n} days ago", { n: Math.floor(d) });
+    if (d < 365) return t("Played {n} months ago", { n: Math.floor(d / 30) });
+    return t("Played {n} years ago", { n: Math.floor(d / 365) });
   }
 
   function playtime(mins: number): string {
@@ -235,15 +236,15 @@
   <aside class="mini">
     <button class="mini-btn" class:active={view === "library"} onclick={() => (view = "library")}>
       <Icon name="library" size={22} strokeWidth={1.6} />
-      <span>Library</span>
+      <span>{t("Library")}</span>
     </button>
     <button class="mini-btn" class:active={view === "manage"} onclick={() => (view = "manage")}>
       <Icon name="manage" size={22} strokeWidth={1.6} />
-      <span>Manage</span>
+      <span>{t("Manage")}</span>
     </button>
     <button class="mini-btn bottom" onclick={support}>
       <Icon name="support" size={22} strokeWidth={1.6} />
-      <span>Support</span>
+      <span>{t("Support")}</span>
     </button>
   </aside>
 
@@ -251,7 +252,7 @@
     <aside class="rail">
       <section class="group">
         <button class="group-head" onclick={() => (sourcesOpen = !sourcesOpen)} aria-expanded={sourcesOpen}>
-          <span>Games</span>
+          <span>{t("Games")}</span>
           <Icon name={sourcesOpen ? "chevronDown" : "chevronRight"} size={16} />
         </button>
         {#if sourcesOpen}
@@ -259,7 +260,7 @@
             {#each SOURCES.filter((s) => s.id === "all" || s.id === "manual" || counts[s.id] > 0) as s (s.id)}
               <button class="source" class:active={source === s.id} onclick={() => (source = s.id)}>
                 <Icon name={s.icon} size={18} strokeWidth={1.6} />
-                <span class="source-label">{s.label}</span>
+                <span class="source-label">{t(s.label)}</span>
                 <span class="count">{counts[s.id]}</span>
               </button>
             {/each}
@@ -269,14 +270,14 @@
 
       <section class="group">
         <button class="group-head" onclick={() => (featuresOpen = !featuresOpen)} aria-expanded={featuresOpen}>
-          <span>Features</span>
+          <span>{t("Features")}</span>
           <Icon name={featuresOpen ? "chevronDown" : "chevronRight"} size={16} />
         </button>
         {#if featuresOpen}
           <div class="group-body">
             <label class="check">
               <input type="checkbox" bind:checked={onlyWithProfile} />
-              <span>Has an OpenGHub profile</span>
+              <span>{t("Has an OpenGHub profile")}</span>
             </label>
           </div>
         {/if}
@@ -287,29 +288,29 @@
       <header class="toolbar">
         <label class="search">
           <Icon name="search" size={18} />
-          <input type="search" placeholder="Search" bind:value={search} />
+          <input type="search" placeholder={t("Search")} bind:value={search} />
         </label>
 
         <div class="tools">
           <div class="select">
-            <select bind:value={sort} aria-label="Sort">
-              <option value="recent">Recently played</option>
-              <option value="name">Name</option>
-              <option value="playtime">Most played</option>
+            <select bind:value={sort} aria-label={t("Sort")}>
+              <option value="recent">{t("Recently played")}</option>
+              <option value="name">{t("Name")}</option>
+              <option value="playtime">{t("Most played")}</option>
             </select>
             <Icon name="chevronDown" size={15} />
           </div>
-          <button class="tool" title="Add a game" aria-label="Add a game" onclick={() => (adding = true)}>
+          <button class="tool" title={t("Add a game")} aria-label={t("Add a game")} onclick={() => (adding = true)}>
             <Icon name="plus" size={18} />
           </button>
-          <button class="tool" title="Rescan launchers" aria-label="Rescan launchers" onclick={() => load(true)} disabled={loading}>
+          <button class="tool" title={t("Rescan launchers")} aria-label={t("Rescan launchers")} onclick={() => load(true)} disabled={loading}>
             <Icon name="refresh" size={18} />
           </button>
-          <div class="pill" role="group" aria-label="Layout">
-            <button class:active={layout === "grid"} aria-label="Grid" onclick={() => (layout = "grid")}>
+          <div class="pill" role="group" aria-label={t("Layout")}>
+            <button class:active={layout === "grid"} aria-label={t("Grid")} onclick={() => (layout = "grid")}>
               <Icon name="grid" size={17} />
             </button>
-            <button class:active={layout === "list"} aria-label="List" onclick={() => (layout = "list")}>
+            <button class:active={layout === "list"} aria-label={t("List")} onclick={() => (layout = "list")}>
               <Icon name="list" size={17} />
             </button>
           </div>
@@ -317,14 +318,14 @@
       </header>
 
       {#if loading && games.length === 0}
-        <p class="status">Scanning launchers…</p>
+        <p class="status">{t("Scanning launchers…")}</p>
       {:else if error}
         <p class="status error">{error}</p>
       {:else if shown.length === 0}
         <div class="empty">
-          <p>{games.length === 0 ? "No games found." : "Nothing matches."}</p>
+          <p>{t(games.length === 0 ? "No games found." : "Nothing matches.")}</p>
           {#if games.length === 0}
-            <p class="hint">Steam, Heroic (Epic / GOG) and Lutris libraries are scanned automatically. Add anything else with +.</p>
+            <p class="hint">{t("Steam, Heroic (Epic / GOG) and Lutris libraries are scanned automatically. Add anything else with +.")}</p>
           {/if}
         </div>
       {:else if layout === "grid"}
@@ -354,17 +355,17 @@
                 <div class="cover placeholder"><span>{g.name}</span></div>
               {/if}
               {#if bound}
-                <span class="badge" title="Has a profile"><Icon name="profile" size={13} /></span>
+                <span class="badge" title={t("Has a profile")}><Icon name="profile" size={13} /></span>
               {/if}
               <span class="src-mark" title={SOURCE_LABEL[g.source]}><Icon name={g.source} size={13} strokeWidth={1.8} /></span>
               <div class="caption">{g.name}</div>
               <div class="actions">
                 <button class="play" onclick={(e) => { e.stopPropagation(); launch(g); }} disabled={launching === g.id}>
                   <Icon name="play" size={14} strokeWidth={2} />
-                  Play
+                  {t("Play")}
                 </button>
                 <button class="ghost" onclick={(e) => { e.stopPropagation(); openProfile(g); }}>
-                  {bound ? "Profile" : "Add profile"}
+                  {t(bound ? "Profile" : "Add profile")}
                 </button>
               </div>
             </div>
@@ -401,11 +402,11 @@
               </div>
               <span class="row-profile">{bound ? bound.name.split(":")[1]?.trim() || bound.name : ""}</span>
               <button class="ghost" onclick={(e) => { e.stopPropagation(); openProfile(g); }}>
-                {bound ? "Profile" : "Add profile"}
+                {t(bound ? "Profile" : "Add profile")}
               </button>
               <button class="play" onclick={(e) => { e.stopPropagation(); launch(g); }} disabled={launching === g.id}>
                 <Icon name="play" size={14} strokeWidth={2} />
-                Play
+                {t("Play")}
               </button>
             </div>
           {/each}
@@ -417,8 +418,8 @@
           <div>
             <strong>{selectedGame.name}</strong>
             <span class="detail-meta">
-              {SOURCE_LABEL[selectedGame.source]} · {relative(selectedGame.lastPlayed)}
-              {#if selectedGame.playtimeMinutes}· {playtime(selectedGame.playtimeMinutes)} played{/if}
+              {t(SOURCE_LABEL[selectedGame.source])} · {relative(selectedGame.lastPlayed)}
+              {#if selectedGame.playtimeMinutes}· {playtime(selectedGame.playtimeMinutes)} {t("played")}{/if}
               {#if selectedGame.installDir}· {selectedGame.installDir}{/if}
             </span>
           </div>
@@ -429,28 +430,27 @@
     <section class="main manage">
       <header class="head">
         <div>
-          <h1>Manage games</h1>
+          <h1>{t("Manage games")}</h1>
           <p>
-            Launchers are scanned read-only. Games added here are started directly from their
-            executable; give them a cover so they look the part in the library.
+            {t("Launchers are scanned read-only. Games added here are started directly from their executable; give them a cover so they look the part in the library.")}
           </p>
         </div>
-        <button class="add" onclick={() => (adding = true)}><Icon name="plus" size={17} strokeWidth={2} /> Add game</button>
+        <button class="add" onclick={() => (adding = true)}><Icon name="plus" size={17} strokeWidth={2} /> {t("Add game")}</button>
       </header>
 
       <div class="sources-table">
         {#each SOURCES.filter((s) => s.id !== "all") as s (s.id)}
           <div class="source-row">
             <Icon name={s.icon} size={20} strokeWidth={1.6} />
-            <span class="source-label">{s.label}</span>
-            <span class="count">{counts[s.id]} installed</span>
+            <span class="source-label">{t(s.label)}</span>
+            <span class="count">{counts[s.id]} {t("installed")}</span>
           </div>
         {/each}
       </div>
 
-      <h2 class="section-title">MANUALLY INSTALLED</h2>
+      <h2 class="section-title">{t("MANUALLY INSTALLED")}</h2>
       {#if manual.length === 0}
-        <p class="status">Nothing added yet.</p>
+        <p class="status">{t("Nothing added yet.")}</p>
       {:else}
         <div class="list">
           {#each manual as m (m.id)}
@@ -465,7 +465,7 @@
                 <span class="row-meta mono">{m.exec}{m.args ? ` ${m.args}` : ""}</span>
               </div>
               <button class="ghost danger" onclick={() => removeManual(m)}>
-                <Icon name="trash" size={15} /> Remove
+                <Icon name="trash" size={15} /> {t("Remove")}
               </button>
             </div>
           {/each}
@@ -478,32 +478,32 @@
 {#if adding}
   <div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && (adding = false)}>
     <form class="modal" onsubmit={(e) => { e.preventDefault(); addGame(); }}>
-      <h2>Add a game</h2>
+      <h2>{t("Add a game")}</h2>
       <label class="field">
-        <span>Name</span>
+        <span>{t("Name")}</span>
         <input type="text" bind:value={newName} placeholder="Tempest Rising" required />
       </label>
       <label class="field">
-        <span>Executable</span>
+        <span>{t("Executable")}</span>
         <div class="with-btn">
-          <input type="text" bind:value={newExec} placeholder="/path/to/game" required />
-          <button type="button" class="tool" onclick={() => pickFile("exec")} aria-label="Browse"><Icon name="folder" size={17} /></button>
+          <input type="text" bind:value={newExec} placeholder={t("/path/to/game")} required />
+          <button type="button" class="tool" onclick={() => pickFile("exec")} aria-label={t("Browse")}><Icon name="folder" size={17} /></button>
         </div>
       </label>
       <label class="field">
-        <span>Arguments <em>(optional)</em></span>
+        <span>{t("Arguments")} <em>{t("(optional)")}</em></span>
         <input type="text" bind:value={newArgs} placeholder="--fullscreen" />
       </label>
       <label class="field">
-        <span>Cover image <em>(optional)</em></span>
+        <span>{t("Cover image")} <em>{t("(optional)")}</em></span>
         <div class="with-btn">
-          <input type="text" bind:value={newCover} placeholder="/path/to/cover.jpg" />
-          <button type="button" class="tool" onclick={() => pickFile("cover")} aria-label="Browse"><Icon name="image" size={17} /></button>
+          <input type="text" bind:value={newCover} placeholder={t("/path/to/cover.jpg")} />
+          <button type="button" class="tool" onclick={() => pickFile("cover")} aria-label={t("Browse")}><Icon name="image" size={17} /></button>
         </div>
       </label>
       <div class="modal-actions">
-        <button type="button" class="ghost" onclick={() => (adding = false)}>Cancel</button>
-        <button type="submit" class="add" disabled={saving || !newName.trim() || !newExec.trim()}>Add</button>
+        <button type="button" class="ghost" onclick={() => (adding = false)}>{t("Cancel")}</button>
+        <button type="submit" class="add" disabled={saving || !newName.trim() || !newExec.trim()}>{t("Add")}</button>
       </div>
     </form>
   </div>

@@ -4,6 +4,7 @@
    * blue underline on the active one, and on the right the profile picker, the
    * settings gear and the account icon.
    */
+  import { t } from "$lib/i18n.svelte";
   import { page } from "$app/state";
   import Icon from "./Icon.svelte";
   import ProfilePicker from "./ProfilePicker.svelte";
@@ -24,7 +25,7 @@
 </script>
 
 <header class="topbar" data-tauri-drag-region>
-  <a class="mark" href="/" aria-label="OpenGHub Plus home">
+  <a class="mark" href="/" aria-label={t("OpenGHub Plus home")}>
     <!-- The OpenGHub logo (static/logo.svg), as designed: black disc, glyph in the text colour. -->
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132.49317 132.49317" width="30" height="30" aria-hidden="true">
       <g transform="translate(-39.986185,-66.472215)">
@@ -35,11 +36,11 @@
     </svg>
   </a>
 
-  <nav class="tabs" aria-label="Sections">
+  <nav class="tabs" aria-label={t("Sections")}>
     {#each tabs as tab (tab.href)}
       <a class="tab" class:active={isActive(tab.href)} href={tab.href}>
-        {tab.label}
-        {#if "beta" in tab && tab.beta}<span class="beta">Beta</span>{/if}
+        {t(tab.label)}
+        {#if "beta" in tab && tab.beta}<span class="beta">{t("Beta")}</span>{/if}
       </a>
     {/each}
   </nav>
@@ -50,7 +51,7 @@
       class="icon-btn"
       class:active={page.url.pathname.startsWith("/settings")}
       href="/settings"
-      aria-label="Settings"
+      aria-label={t("Settings")}
     >
       <Icon name="gear" size={20} strokeWidth={1.7} />
     </a>

@@ -8,6 +8,7 @@
    * backend rebuilds the full map from the factory one with these changes on
    * top, and refuses to move the Fn key.
    */
+  import { t } from "$lib/i18n.svelte";
   import * as api from "$lib/api";
   import { KEY_USAGES, MEDIA_USAGES, MODS, actionLabel } from "$lib/aula-keys";
   import DeviceWorkspace from "$lib/components/DeviceWorkspace.svelte";
@@ -125,37 +126,37 @@
   });
 </script>
 
-<DeviceWorkspace title="ASSIGNMENTS">
+<DeviceWorkspace title={t("ASSIGNMENTS")}>
   {#snippet panel()}
     {#if error}
       <p class="error">{error}</p>
-      <button class="wide" onclick={load}>Try again</button>
+      <button class="wide" onclick={load}>{t("Try again")}</button>
     {:else if !data}
-      <p class="hint">Loading…</p>
+      <p class="hint">{t("Loading…")}</p>
     {:else}
       <div class="tabs" role="tablist">
         <button class="tab" class:active={layer === "base"} role="tab" aria-selected={layer === "base"} onclick={() => (layer = "base")}>
-          Standard
+          {t("Standard")}
         </button>
         <button class="tab" class:active={layer === "fn"} role="tab" aria-selected={layer === "fn"} onclick={() => (layer = "fn")}>
-          Fn layer
+          {t("Fn layer")}
         </button>
       </div>
 
       {#if !selected}
-        <p class="hint">Pick a key on the keyboard to change what it does{layer === "fn" ? " while Fn is held" : ""}.</p>
+        <p class="hint">{t("Pick a key on the keyboard to change what it does")}{layer === "fn" ? " while Fn is held" : ""}.</p>
       {:else}
         <div class="field">
           <span class="label">{selected.label}{layer === "fn" ? " (with Fn)" : ""}</span>
           {#if fnLocked}
-            <p class="hint">The Fn key stays as it is, so the Fn layer can always be reached.</p>
+            <p class="hint">{t("The Fn key stays as it is, so the Fn layer can always be reached.")}</p>
           {:else}
             <select value={kind} onchange={(e) => pickKind(e.currentTarget.value as Kind)}>
-              <option value="default">Factory default</option>
-              <option value="key">Key</option>
-              <option value="media">Media</option>
-              <option value="macro">Macro</option>
-              <option value="disabled">Disabled</option>
+              <option value="default">{t("Factory default")}</option>
+              <option value="key">{t("Key")}</option>
+              <option value="media">{t("Media")}</option>
+              <option value="macro">{t("Macro")}</option>
+              <option value="disabled">{t("Disabled")}</option>
             </select>
           {/if}
         </div>
@@ -163,10 +164,10 @@
         {#if current?.type === "key"}
           {@const k = current}
           <label class="field">
-            <span class="label">Key</span>
+            <span class="label">{t("Key")}</span>
             <select value={k.usage} onchange={(e) => setAction({ ...k, usage: Number(e.currentTarget.value) })}>
               {#each KEY_USAGES as u (u.usage)}
-                <option value={u.usage}>{u.label}</option>
+                <option value={u.usage}>{t(u.label)}</option>
               {/each}
             </select>
           </label>
@@ -178,7 +179,7 @@
                   checked={(k.mods & m.bit) !== 0}
                   onchange={(e) => setAction({ ...k, mods: e.currentTarget.checked ? k.mods | m.bit : k.mods & ~m.bit })}
                 />
-                {m.label}
+                {t(m.label)}
               </label>
             {/each}
           </div>
@@ -186,7 +187,7 @@
           {@const k = current}
           <select value={k.usage} onchange={(e) => setAction({ type: "media", usage: Number(e.currentTarget.value) })}>
             {#each MEDIA_USAGES as u (u.usage)}
-              <option value={u.usage}>{u.label}</option>
+              <option value={u.usage}>{t(u.label)}</option>
             {/each}
           </select>
         {:else if current?.type === "macro"}
@@ -201,38 +202,38 @@
 
       <div class="field">
         <div class="row">
-          <span class="label">Macros</span>
-          <span class="meter" class:over={macroBytes > data.macroLimit}>{macroBytes} / {data.macroLimit} bytes</span>
+          <span class="label">{t("Macros")}</span>
+          <span class="meter" class:over={macroBytes > data.macroLimit}>{macroBytes} / {data.macroLimit} {t("bytes")}</span>
         </div>
         {#each draft.macros as m, i (i)}
           <div class="macro">
             <div class="row">
-              <input class="name" maxlength="8" bind:value={m.name} placeholder="Name" />
-              <input class="delay" type="number" min="0" max="1000" bind:value={m.delayMs} title="Delay between keys, ms" />
-              <span class="unit">ms</span>
-              <button class="link" onclick={() => removeMacro(i)}>Remove</button>
+              <input class="name" maxlength="8" bind:value={m.name} placeholder={t("Name")} />
+              <input class="delay" type="number" min="0" max="1000" bind:value={m.delayMs} title={t("Delay between keys, ms")} />
+              <span class="unit">{t("ms")}</span>
+              <button class="link" onclick={() => removeMacro(i)}>{t("Remove")}</button>
             </div>
-            <input class="text" bind:value={m.text} placeholder="Text to type (US layout)" />
+            <input class="text" bind:value={m.text} placeholder={t("Text to type (US layout)")} />
           </div>
         {/each}
-        <button class="wide" onclick={addMacro}>Add macro</button>
+        <button class="wide" onclick={addMacro}>{t("Add macro")}</button>
       </div>
 
       <div class="actions">
         <button class="wide accent" disabled={!dirty || busy} onclick={() => save(draft)}>
-          {busy ? "Saving…" : "Save to keyboard"}
+          {t(busy ? "Saving…" : "Save to keyboard")}
         </button>
-        <button class="wide" disabled={!dirty || busy} onclick={() => take({ ...data!, keymap: JSON.parse(saved) })}>Discard changes</button>
+        <button class="wide" disabled={!dirty || busy} onclick={() => take({ ...data!, keymap: JSON.parse(saved) })}>{t("Discard changes")}</button>
         <button
           class="wide danger"
           disabled={busy}
           onclick={() => (confirmReset ? save({ base: {}, fn: {}, macros: [] }) : (confirmReset = true))}
           onblur={() => (confirmReset = false)}
         >
-          {confirmReset ? "Click again to restore" : "Restore factory map"}
+          {t(confirmReset ? "Click again to restore" : "Restore factory map")}
         </button>
       </div>
-      <p class="hint">Saved on the keyboard, so it works without OpenGHub. Macros type plain text on a US layout.</p>
+      <p class="hint">{t("Saved on the keyboard, so it works without OpenGHub. Macros type plain text on a US layout.")}</p>
     {/if}
   {/snippet}
 
@@ -259,7 +260,7 @@
           </div>
         {/each}
       </div>
-      <p class="hint">{dirty ? "Unsaved changes" : layer === "fn" ? "Fn layer" : "Standard layer"}</p>
+      <p class="hint">{t(dirty ? "Unsaved changes" : layer === "fn" ? "Fn layer" : "Standard layer")}</p>
     {/if}
   {/snippet}
 </DeviceWorkspace>

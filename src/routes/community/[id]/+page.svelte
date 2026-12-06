@@ -8,6 +8,7 @@
    * Every macro is listed step by step before anything can be imported — a
    * macro is a keystroke sequence and nobody should take one blind.
    */
+  import { t } from "$lib/i18n.svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { onMount } from "svelte";
@@ -71,7 +72,7 @@
     importing = true;
     try {
       configStore.apply(await api.importCommunityProfile(profile));
-      ui.toast(`Imported “${profile.name}”. Find it under Profiles.`, "success", 4000);
+      ui.toast(t("Imported “{name}”. Find it under Profiles.", { name: profile.name }), "success", 4000);
       await goto("/profiles");
     } catch (e) {
       ui.toast(api.errorMessage(e), "error", 7000);
@@ -86,14 +87,14 @@
 </script>
 
 <div class="page">
-  <button class="back" onclick={() => goto("/community")} aria-label="Back to Community">
+  <button class="back" onclick={() => goto("/community")} aria-label={t("Back to Community")}>
     <Icon name="arrowLeft" size={24} strokeWidth={1.8} />
   </button>
 
   {#if error}
     <p class="status">{error}</p>
   {:else if !entry || !profile || !dp}
-    <p class="status">Loading…</p>
+    <p class="status">{t("Loading…")}</p>
   {:else}
     <div class="columns">
       <div class="left">
@@ -111,7 +112,7 @@
           <span class="author-name">{entry.author}</span>
         </div>
 
-        <p class="desc">{entry.description || "No description."}</p>
+        <p class="desc">{entry.description || t("No description.")}</p>
 
         {#if entry.application}
           <div class="game-row">
@@ -126,8 +127,8 @@
         </div>
 
         <div class="meta">
-          <span title="Licence"><Icon name="check" size={14} /> {profile.license}</span>
-          <span title="Last updated"><Icon name="clock" size={14} /> {entry.updated || "—"}</span>
+          <span title={t("Licence")}><Icon name="check" size={14} /> {profile.license}</span>
+          <span title={t("Last updated")}><Icon name="clock" size={14} /> {entry.updated || "—"}</span>
         </div>
       </div>
 
@@ -152,11 +153,11 @@
             <div class="stat">
               <span class="stat-icon"><Icon name="lightsync" size={18} strokeWidth={1.7} /></span>
               <div>
-                <div><dt>Effect</dt><dd>{EFFECT[lighting.effect] ?? lighting.effect}</dd></div>
+                <div><dt>{t("Effect")}</dt><dd>{EFFECT[lighting.effect] ?? lighting.effect}</dd></div>
                 {#if lighting.effect === "breathing" || lighting.effect === "cycle"}
-                  <div><dt>Speed</dt><dd>{lighting.rateMs}ms</dd></div>
+                  <div><dt>{t("Speed")}</dt><dd>{lighting.rateMs}{t("ms")}</dd></div>
                 {:else if lighting.effect !== "off"}
-                  <div><dt>Colour</dt><dd><span class="swatch" style="background: {lighting.color}"></span>{lighting.color}</dd></div>
+                  <div><dt>{t("Colour")}</dt><dd><span class="swatch" style="background: {lighting.color}"></span>{lighting.color}</dd></div>
                 {/if}
               </div>
             </div>
@@ -164,19 +165,19 @@
           <div class="stat">
             <span class="stat-icon"><Icon name="assignments" size={18} strokeWidth={1.7} /></span>
             <div>
-              <div><dt>Assignments</dt><dd>{dp.assignments.length}</dd></div>
-              {#if dp.macros.length}<div><dt>Macros</dt><dd>{dp.macros.length}</dd></div>{/if}
+              <div><dt>{t("Assignments")}</dt><dd>{dp.assignments.length}</dd></div>
+              {#if dp.macros.length}<div><dt>{t("Macros")}</dt><dd>{dp.macros.length}</dd></div>{/if}
             </div>
           </div>
           {#if dp.wheel}
             <div class="stat">
               <span class="stat-icon"><Icon name="wheel" size={18} strokeWidth={1.7} /></span>
               <div>
-                <div><dt>Operating range</dt><dd>{dp.wheel.rangeDeg}°</dd></div>
-                <div><dt>Centering spring</dt><dd>{dp.wheel.centerSpring}%</dd></div>
-                <div><dt>Sensitivity</dt><dd>{dp.wheel.sensitivity}</dd></div>
-                {#if dp.wheel.gamepadMode}<div><dt>Gamepad mode</dt><dd>on — appears as an Xbox controller</dd></div>{/if}
-                {#if dp.wheel.pedals?.combined}<div><dt>Pedals</dt><dd>combined</dd></div>{/if}
+                <div><dt>{t("Operating range")}</dt><dd>{dp.wheel.rangeDeg}°</dd></div>
+                <div><dt>{t("Centering spring")}</dt><dd>{dp.wheel.centerSpring}%</dd></div>
+                <div><dt>{t("Sensitivity")}</dt><dd>{dp.wheel.sensitivity}</dd></div>
+                {#if dp.wheel.gamepadMode}<div><dt>{t("Gamepad mode")}</dt><dd>{t("on — appears as an Xbox controller")}</dd></div>{/if}
+                {#if dp.wheel.pedals?.combined}<div><dt>{t("Pedals")}</dt><dd>{t("combined")}</dd></div>{/if}
               </div>
             </div>
           {/if}
@@ -184,9 +185,9 @@
             <div class="stat">
               <span class="stat-icon"><Icon name="dpi" size={18} strokeWidth={1.7} /></span>
               <div>
-                <div><dt>Default DPI</dt><dd>{dp.dpiStages[Math.min(dp.activeStage, dp.dpiStages.length - 1)]}</dd></div>
-                <div><dt>DPI speeds</dt><dd>{dp.dpiStages.join(" / ")}</dd></div>
-                {#if dp.reportRateHz}<div><dt>Report rate</dt><dd>{dp.reportRateHz}</dd></div>{/if}
+                <div><dt>{t("Default DPI")}</dt><dd>{dp.dpiStages[Math.min(dp.activeStage, dp.dpiStages.length - 1)]}</dd></div>
+                <div><dt>{t("DPI speeds")}</dt><dd>{dp.dpiStages.join(" / ")}</dd></div>
+                {#if dp.reportRateHz}<div><dt>{t("Report rate")}</dt><dd>{dp.reportRateHz}</dd></div>{/if}
               </div>
             </div>
           {/if}
@@ -195,24 +196,24 @@
         {#if dp.assignments.length || dp.macros.length}
           <section class="details">
             {#if dp.assignments.length}
-              <h3>Bindings</h3>
+              <h3>{t("Bindings")}</h3>
               <ul>
                 {#each dp.assignments as a (a.control)}
-                  <li><code>{a.control}</code> → {a.label} <span class="dim">({a.category})</span></li>
+                  <li><code>{a.control}</code> → {t(a.label)} <span class="dim">({a.category})</span></li>
                 {/each}
               </ul>
             {/if}
             {#if dp.macros.length}
               <h3>
                 <button class="toggle" onclick={() => (showMacros = !showMacros)}>
-                  Macros <span class="dim">— shown in full; these are keystrokes your device will type</span>
+                  {t("Macros")} <span class="dim">{t("— shown in full; these are keystrokes your device will type")}</span>
                   <Icon name={showMacros ? "chevronUp" : "chevronDown"} size={13} />
                 </button>
               </h3>
               {#if showMacros}
                 {#each dp.macros as m (m.id)}
                   <div class="macro">
-                    <strong>{m.name}</strong> <span class="dim">({m.steps.length} steps)</span>
+                    <strong>{m.name}</strong> <span class="dim">({m.steps.length} {t("steps)")}</span>
                     <ol>
                       {#each m.steps as s, i (i)}<li>{describeStep(s)}</li>{/each}
                     </ol>
@@ -227,7 +228,7 @@
 
     <footer>
       <button class="download" onclick={importIt} disabled={importing}>
-        {importing ? "Importing…" : "Download"}
+        {t(importing ? "Importing…" : "Download")}
       </button>
     </footer>
   {/if}

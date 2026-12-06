@@ -4,6 +4,7 @@
    * travel over the radio. The battery comes from messages the keyboard sends
    * when it changes (plugged in, woken up); it cannot be asked for.
    */
+  import { t } from "$lib/i18n.svelte";
   import DeviceWorkspace from "$lib/components/DeviceWorkspace.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import { batteryLabel } from "$lib/device-ui";
@@ -15,23 +16,21 @@
   let { device }: Props = $props();
 </script>
 
-<DeviceWorkspace title="2.4 GHZ">
+<DeviceWorkspace title={t("2.4 GHZ")}>
   {#snippet panel()}
     <div class="field">
-      <span class="label">Battery</span>
+      <span class="label">{t("Battery")}</span>
       {#if device.battery}
         <p class="value">{device.battery.percentage}%</p>
-        <p class="hint">{batteryLabel(device.battery)}</p>
+        <p class="hint">{t(batteryLabel(device.battery))}</p>
       {:else}
-        <p class="hint">Shows up the next time the keyboard reports it: when it wakes up or is plugged in to charge.</p>
+        <p class="hint">{t("Shows up the next time the keyboard reports it: when it wakes up or is plugged in to charge.")}</p>
       {/if}
     </div>
     <div class="note">
       <Icon name="info" size={16} />
       <p>
-        Changes go over the radio in small parts the keyboard confirms one by one, and its settings are read twice and
-        checked again after each change. If a change fails, press a key to wake the keyboard and try again, or connect
-        the USB cable. The Fn2 layer and repairs need the cable.
+        {t("Changes go over the radio in small parts the keyboard confirms one by one, and its settings are read twice and checked again after each change. If a change fails, press a key to wake the keyboard and try again, or connect the USB cable. The Fn2 layer and repairs need the cable.")}
       </p>
     </div>
   {/snippet}
@@ -40,7 +39,7 @@
     <div class="stage">
       <Icon name="keyboard" size={120} strokeWidth={1} />
       <p class="name">{device.name}</p>
-      <p class="hint">Connected through its 2.4 GHz receiver</p>
+      <p class="hint">{t("Connected through its 2.4 GHz receiver")}</p>
     </div>
   {/snippet}
 </DeviceWorkspace>

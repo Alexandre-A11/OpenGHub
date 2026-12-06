@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n.svelte";
   import { configStore } from "$lib/stores/config.svelte";
   /**
    * Pedals — G HUB's pedal panel for wheels: per pedal a sensitivity preset
@@ -76,7 +77,7 @@
     try {
       settings = await api.setWheelSettings(device.id, next);
     } catch (e) {
-      ui.toast(`Could not apply: ${api.errorMessage(e)}`, "error", 6000);
+      ui.toast(t("Could not apply: {error}", { error: t(api.errorMessage(e)) }), "error", 6000);
     }
   }
 
@@ -87,7 +88,7 @@
     try {
       settings = await api.setWheelSettings(device.id, next);
     } catch (e) {
-      ui.toast(`Could not apply: ${api.errorMessage(e)}`, "error", 6000);
+      ui.toast(t("Could not apply: {error}", { error: t(api.errorMessage(e)) }), "error", 6000);
     }
   }
 
@@ -108,22 +109,22 @@
   }
 </script>
 
-<DeviceWorkspace title="Pedals">
+<DeviceWorkspace title={t("Pedals")}>
   {#snippet panel()}
     <div class="tabs" role="tablist">
       {#each PEDALS as p (p.key)}
         <button class="tab" class:active={selected === p.key} role="tab" aria-selected={selected === p.key} onclick={() => (selected = p.key)}>
-          {p.label}
+          {t(p.label)}
         </button>
       {/each}
     </div>
 
     <div class="field">
-      <span class="label">Sensitivity</span>
+      <span class="label">{t("Sensitivity")}</span>
       <div class="presets">
         {#each PRESETS as p (p.label)}
           <button class="preset" class:active={curve.sensitivity === p.sensitivity} onclick={() => commitCurve({ sensitivity: p.sensitivity })}>
-            {p.label}
+            {t(p.label)}
           </button>
         {/each}
       </div>
@@ -133,7 +134,7 @@
       value={curve.sensitivity}
       min={0}
       max={100}
-      label="Response"
+      label={t("Response")}
       oninput={(v) => settings && (settings = { ...settings, pedals: { ...pedals, [selected]: { ...curve, sensitivity: v } } })}
       onchange={(v) => commitCurve({ sensitivity: v })}
     />
@@ -141,7 +142,7 @@
       value={curve.deadZoneLow}
       min={0}
       max={40}
-      label="Dead zone (start)"
+      label={t("Dead zone (start)")}
       suffix="%"
       oninput={(v) => settings && (settings = { ...settings, pedals: { ...pedals, [selected]: { ...curve, deadZoneLow: v } } })}
       onchange={(v) => commitCurve({ deadZoneLow: v })}
@@ -150,7 +151,7 @@
       value={curve.deadZoneHigh}
       min={0}
       max={40}
-      label="Dead zone (end)"
+      label={t("Dead zone (end)")}
       suffix="%"
       oninput={(v) => settings && (settings = { ...settings, pedals: { ...pedals, [selected]: { ...curve, deadZoneHigh: v } } })}
       onchange={(v) => commitCurve({ deadZoneHigh: v })}
@@ -158,17 +159,16 @@
 
     <label class="check">
       <input type="checkbox" checked={curve.inverted} onchange={(e) => commitCurve({ inverted: e.currentTarget.checked })} />
-      <span>Invert this pedal</span>
+      <span>{t("Invert this pedal")}</span>
     </label>
 
     <label class="check">
       <input type="checkbox" checked={pedals.combined} onchange={(e) => commitCombined(e.currentTarget.checked)} />
-      <span>Combined pedals (brake and accelerator on one axis)</span>
+      <span>{t("Combined pedals (brake and accelerator on one axis)")}</span>
     </label>
 
     <p class="hint">
-      Applied on the virtual wheel OpenGHub's driver reports to games; a game reading the raw
-      wheel over hidraw sees the pedals unshaped.
+      {t("Applied on the virtual wheel OpenGHub's driver reports to games; a game reading the raw wheel over hidraw sees the pedals unshaped.")}
     </p>
   {/snippet}
 
@@ -184,7 +184,7 @@
             <line x1={raw * 100} y1="0" x2={raw * 100} y2="100" class="marker" />
           {/if}
         </svg>
-        <div class="axis-labels"><span>Pedal travel</span><span>Output</span></div>
+        <div class="axis-labels"><span>{t("Pedal travel")}</span><span>{t("Output")}</span></div>
       </div>
 
       <div class="pedals-art">
@@ -196,7 +196,7 @@
             {@const v = p.key === "clutch" ? live.clutch : p.key === "brake" ? live.brake : live.accelerator}
             <button class="bar-wrap" class:active={selected === p.key} onclick={() => (selected = p.key)}>
               <div class="bar"><div class="fill" style="height: {v * 100}%"></div></div>
-              <span>{p.label}</span>
+              <span>{t(p.label)}</span>
               <small>{Math.round(v * 100)}%</small>
             </button>
           {/each}

@@ -35,6 +35,7 @@ What it adds so far:
 - **AULA F75 keyboard** — lighting over the cable: the keyboard's 18 effects, brightness, speed, and a colour or colour cycle, stored on the keyboard, per-key colours painted on a drawing of the keyboard, key remapping on the standard and Fn layers with text macros, over the cable or its 2.4 GHz receiver (with the battery shown), and lighting that follows the music over the cable (pulse, spectrum, wave, beat and meter styles). See [docs/aula.md](docs/aula.md).
 - **JBL Quantum 910 headset** — through its dongle: noise cancelling and TalkThru, spatial sound with head tracking, sidetone, and lighting on the logo and ring (7 effects, up to five colours, restored when the headset is switched back on), a 10-band equalizer with presets (done by PipeWire, as JBL's app does it on Windows), plus battery, microphone and the game/chat dial. Every change is read back from the headset. See [docs/jbl.md](docs/jbl.md).
 - **Per-game lighting and equalizer, tray shortcuts** — the AULA and JBL lighting and the headset's equalizer follow the active profile, falling back to Desktop's; the tray menu changes DPI, the keyboard's effect, noise control and the equalizer without opening the window. See [docs/profiles.md](docs/profiles.md#tray-shortcuts).
+- **Portuguese (Brazil)** — the interface follows the system language, or the choice under *Settings → General → Language*.
 - **Release fixes** — the AppImage is repacked without the bundled Wayland libraries again (a newer `appimagetool` had started refusing the build).
 
 ## Install
@@ -125,6 +126,8 @@ Rust 1.77+ and Node 20+. `npm run dev` serves the interface in a browser against
 ## Contributing
 
 Issues and pull requests are welcome. Community profiles live in a separate repository, [openghub-community](https://github.com/Slyvan25/openghub-community), one JSON file per profile under a CC0 licence; the app's *Share…* menu exports the file for you.
+
+**Translations:** interface text is written in English and wrapped in `t("…")` (see [`src/lib/i18n.svelte.ts`](src/lib/i18n.svelte.ts)); each language is a table from the English text to its own in `src/lib/locales/`. `node scripts/i18n-check.mjs` lists strings that have no entry yet.
 
 Please don't contribute Logitech's own files (artwork, firmware, databases): the app fetches what it needs from Logitech's public CDN at runtime, and the repository stays clean.
 

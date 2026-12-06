@@ -1,5 +1,6 @@
 <script lang="ts">
   /** A dashboard tile: name, status row, artwork and the quick-action buttons. */
+  import { t } from "$lib/i18n.svelte";
   import { goto } from "$app/navigation";
   import * as api from "$lib/api";
   import { deviceStore } from "$lib/stores/devices.svelte";
@@ -39,7 +40,7 @@
     try {
       const updated = await api.setOnboardMode(device.id, on);
       deviceStore.patch(updated);
-      ui.toast(on ? `${device.name}: on-board memory mode on — the profile is stored on the device.` : `${device.name}: on-board memory mode off.`, "success", 3500);
+      ui.toast(t(on ? "{name}: on-board memory mode on — the profile is stored on the device." : "{name}: on-board memory mode off.", { name: device.name }), "success", 3500);
     } catch (e) {
       ui.toast(api.errorMessage(e), "error", 6000);
     } finally {
@@ -112,7 +113,7 @@
       title={device.capabilities.onboardMemory
         ? `On-board memory mode: ${device.onboardMode ? "on" : "off"}`
         : "Device settings"}
-      aria-label={device.capabilities.onboardMemory ? "Toggle on-board memory mode" : "Device settings"}
+      aria-label={t(device.capabilities.onboardMemory ? "Toggle on-board memory mode" : "Device settings")}
       disabled={switching}
       onclick={toggleOnboard}
     >
@@ -121,7 +122,7 @@
   </footer>
 
   {#if !device.online}
-    <div class="badge"><Icon name={kindIcon(device.kind)} size={12} /> Offline</div>
+    <div class="badge"><Icon name={kindIcon(device.kind)} size={12} /> {t("Offline")}</div>
   {/if}
 </div>
 

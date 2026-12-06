@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string | number">
+  import { t } from "$lib/i18n.svelte";
   interface Option {
     value: T;
     label: string;
@@ -29,7 +30,7 @@
       {disabled}
       onclick={() => select(option.value)}
     >
-      {option.label}
+      {t(option.label)}
     </button>
   {/each}
 </div>

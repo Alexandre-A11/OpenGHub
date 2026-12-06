@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n.svelte";
   /**
    * G HUB's per-profile lock: keep one feature of this device the same in
    * every profile. Locking copies the active profile's settings everywhere.
@@ -32,11 +33,11 @@
   }
 </script>
 
-<button class="lock" class:on={locked} onclick={toggle} title={locked ? "Click to set per profile again" : "Click to use these settings in every profile"}>
+<button class="lock" class:on={locked} onclick={toggle} title={t(locked ? "Click to set per profile again" : "Click to use these settings in every profile")}>
   <Icon name="lock" size={16} strokeWidth={locked ? 2.2 : 1.6} />
   <span class="text">
-    <strong>{locked ? "Locked: same in every profile" : "Per profile"}</strong>
-    <small>{locked ? "Click to unlock" : "Click the lock to use these settings in every profile"}</small>
+    <strong>{t(locked ? "Locked: same in every profile" : "Per profile")}</strong>
+    <small>{t(locked ? "Click to unlock" : "Click the lock to use these settings in every profile")}</small>
   </span>
 </button>
 

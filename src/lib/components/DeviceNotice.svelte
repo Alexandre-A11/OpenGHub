@@ -4,6 +4,7 @@
    * present but this user cannot open its hidraw node" need entirely different
    * fixes, so each gets its own message and call to action.
    */
+  import { t } from "$lib/i18n.svelte";
   import * as api from "$lib/api";
   import Icon from "$lib/components/Icon.svelte";
   import { ui } from "$lib/stores/ui.svelte";
@@ -65,7 +66,7 @@ sudo udevadm trigger --action=add --subsystem-match=hidraw`;
   <div class="notice error">
     <Icon name="alert" size={16} />
     <div class="body">
-      <strong>HID access failed.</strong>
+      <strong>{t("HID access failed.")}</strong>
       {hidUnavailable.message}
     </div>
   </div>
@@ -74,51 +75,48 @@ sudo udevadm trigger --action=add --subsystem-match=hidraw`;
     <Icon name="alert" size={16} />
     <div class="body">
       <strong>
-        {permission.devices.length} Logitech device{permission.devices.length === 1 ? "" : "s"}
-        found, but OpenGHub cannot open
+        {permission.devices.length} {t("Logitech device")}{permission.devices.length === 1 ? "" : "s"}
+        {t("found, but OpenGHub cannot open")}
         {permission.devices.length === 1 ? "it" : "them"}.
       </strong>
       <p class="devices">{permission.devices.join(", ")}</p>
       <p>
-        The <code>hidraw</code> nodes are root-only on this system. OpenGHub can install its udev
-        rule for you (your desktop asks for your password), or run these yourself and then unplug
-        and reconnect the device (or its receiver):
+        {t("The")} <code>hidraw</code> {t("nodes are root-only on this system. OpenGHub can install its udev rule for you (your desktop asks for your password), or run these yourself and then unplug and reconnect the device (or its receiver):")}
       </p>
       <pre>{UDEV_RULE}</pre>
       <div class="actions">
         <button class="primary" onclick={installRule} disabled={installing}>
-          {installing ? "Waiting for authentication…" : "Install device access"}
+          {t(installing ? "Waiting for authentication…" : "Install device access")}
         </button>
-        <button onclick={copyCommands}>Copy commands</button>
-        <button onclick={onrescan}>Rescan</button>
+        <button onclick={copyCommands}>{t("Copy commands")}</button>
+        <button onclick={onrescan}>{t("Rescan")}</button>
       </div>
-      <p class="aside">Showing demo devices until then.</p>
+      <p class="aside">{t("Showing demo devices until then.")}</p>
     </div>
   </div>
 {:else if reason === "noResponse"}
   <div class="notice warn">
     <Icon name="alert" size={16} />
     <div class="body">
-      <strong>Devices found, but none answered.</strong>
-      A wireless device may be switched off or asleep — wake it and rescan. Devices that do not
-      speak HID++ 2.0 are not supported.
-      <div class="actions"><button onclick={onrescan}>Rescan</button></div>
+      <strong>{t("Devices found, but none answered.")}</strong>
+      {t("A wireless device may be switched off or asleep — wake it and rescan. Devices that do not speak HID++ 2.0 are not supported.")}
+      <div class="actions"><button onclick={onrescan}>{t("Rescan")}</button></div>
     </div>
   </div>
 {:else if reason === "noHardware"}
   <div class="notice">
     <Icon name="info" size={16} />
     <div class="body">
-      <strong>No Logitech device connected.</strong>
-      Showing demo devices so you can explore the interface.
+      <strong>{t("No Logitech device connected.")}</strong>
+      {t("Showing demo devices so you can explore the interface.")}
     </div>
-    <button class="inline" onclick={onrescan}>Rescan</button>
+    <button class="inline" onclick={onrescan}>{t("Rescan")}</button>
   </div>
 {:else if demo}
   <div class="notice">
     <Icon name="info" size={16} />
-    <div class="body"><strong>Demo devices.</strong> Nothing here is talking to hardware.</div>
-    <button class="inline" onclick={onrescan}>Rescan</button>
+    <div class="body"><strong>{t("Demo devices.")}</strong> {t("Nothing here is talking to hardware.")}</div>
+    <button class="inline" onclick={onrescan}>{t("Rescan")}</button>
   </div>
 {/if}
 

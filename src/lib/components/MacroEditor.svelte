@@ -9,6 +9,7 @@
    * Application and System entries run on the host and have no onboard
    * representation, so they are shown but disabled rather than pretending.
    */
+  import { t } from "$lib/i18n.svelte";
   import Icon, { type IconName } from "$lib/components/Icon.svelte";
   import { modifierFor, usageFor, MAX_DELAY_MS, SYSTEM_COMMANDS, isOnboardStep, type MacroStep } from "$lib/macros";
   import type { MacroDef, MacroKind, MacroSections } from "$lib/types";
@@ -353,7 +354,7 @@
 
 <div class="editor" class:recording={recordingInto !== null}>
   {#if recordingInto === null}
-    <button class="back" onclick={back} aria-label="Back">
+    <button class="back" onclick={back} aria-label={t("Back")}>
       <Icon name="arrowLeft" size={24} strokeWidth={1.8} />
     </button>
   {/if}
@@ -361,37 +362,37 @@
   {#if step === "name"}
     <form class="center" onsubmit={(e) => { e.preventDefault(); if (name.trim()) step = "type"; }}>
       <!-- svelte-ignore a11y_autofocus -->
-      <input class="big-name" type="text" placeholder="Name this macro" bind:value={name} autofocus spellcheck="false" />
+      <input class="big-name" type="text" placeholder={t("Name this macro")} bind:value={name} autofocus spellcheck="false" />
       {#if name.trim()}
-        <button type="submit" class="continue">Continue</button>
+        <button type="submit" class="continue">{t("Continue")}</button>
       {/if}
     </form>
   {:else if step === "type"}
     <div class="center types-step">
       <h2 class="name-title">{name}</h2>
-      <p class="prompt">Select a type of macro you want to create</p>
+      <p class="prompt">{t("Select a type of macro you want to create")}</p>
       <div class="types">
         {#each KINDS as k (k.id)}
           <button class="type" class:selected={kind === k.id} onclick={() => { kind = k.id; step = "edit"; dirty = true; }}>
             <span class="type-tile"><Icon name={k.icon} size={26} strokeWidth={1.6} /></span>
-            <span class="type-label">{k.label}</span>
+            <span class="type-label">{t(k.label)}</span>
           </button>
         {/each}
       </div>
-      <p class="blurb">{KINDS.find((k) => k.id === kind)?.blurb}</p>
+      <p class="blurb">{t(KINDS.find((k) => k.id === kind)?.blurb ?? "")}</p>
     </div>
   {:else}
     <header class="edit-head">
       <div class="left">
-        <input class="name" type="text" bind:value={name} onchange={() => (dirty = true)} spellcheck="false" aria-label="Macro name" />
+        <input class="name" type="text" bind:value={name} onchange={() => (dirty = true)} spellcheck="false" aria-label={t("Macro name")} />
         <div class="kinds">
-          <span>Macro types</span>
+          <span>{t("Macro types")}</span>
           {#each KINDS as k (k.id)}
             <button
               class="kind"
               class:active={kind === k.id}
-              title={k.label}
-              aria-label={k.label}
+              title={t(k.label)}
+              aria-label={t(k.label)}
               disabled={recordingInto !== null}
               onclick={() => { kind = k.id; dirty = true; }}
             >
@@ -400,14 +401,14 @@
           {/each}
         </div>
         {#if recordingInto !== null}
-          <p class="rec-status"><span class="rec-dot"></span> Recording keystrokes and mouse clicks</p>
+          <p class="rec-status"><span class="rec-dot"></span> {t("Recording keystrokes and mouse clicks")}</p>
         {/if}
       </div>
 
       <div class="options" class:dim={recordingInto !== null}>
         <label class="opt">
           <input type="checkbox" bind:checked={useStandardDelays} onchange={() => (dirty = true)} />
-          <span class="opt-label">Use standard delays</span>
+          <span class="opt-label">{t("Use standard delays")}</span>
           <input
             class="ms"
             type="number"
@@ -416,20 +417,20 @@
             bind:value={standardDelayMs}
             onchange={() => (dirty = true)}
             disabled={!useStandardDelays}
-            aria-label="Standard delay in milliseconds"
+            aria-label={t("Standard delay in milliseconds")}
           />
-          <span class="ms-unit">ms</span>
+          <span class="ms-unit">{t("ms")}</span>
         </label>
         <p class="opt-hint">
-          {useStandardDelays ? "Currently using a standard delay between actions" : "Using the delays as recorded"}
+          {t(useStandardDelays ? "Currently using a standard delay between actions" : "Using the delays as recorded")}
         </p>
         <label class="opt">
           <input type="checkbox" bind:checked={showUpDown} />
-          <span class="opt-label">Show key down/key up</span>
+          <span class="opt-label">{t("Show key down/key up")}</span>
         </label>
         <button class="opt color" onclick={nextColor}>
           <span class="swatch" style={color ? `background:${color}` : ""} class:none={!color}></span>
-          <span class="opt-label">Macro color</span>
+          <span class="opt-label">{t("Macro color")}</span>
         </button>
       </div>
     </header>
@@ -441,19 +442,19 @@
         {@const other = recordingInto !== null && !active}
         <section class="section" class:dim={other}>
           {#if kind === "sequence"}
-            <h3>{sec.label}</h3>
+            <h3>{t(sec.label)}</h3>
           {/if}
           <div class="row">
             {#each chips as chip, i (i)}
               <button
                 class="chip {chip.dir}"
                 class:live={active}
-                title="Remove"
+                title={t("Remove")}
                 disabled={recordingInto !== null}
                 onclick={() => removeChip(sec.id, chip)}
               >
                 {#if chip.dir === "up"}<span class="tri up"></span>{/if}
-                <span class="chip-label">{chip.label}</span>
+                <span class="chip-label">{t(chip.label)}</span>
                 {#if chip.dir === "down"}<span class="tri down"></span>{/if}
               </button>
             {/each}
@@ -461,7 +462,7 @@
             {#if active}
               <button class="stop" onclick={stopRecording}>
                 <span class="stop-square"></span>
-                <span class="stop-label">Stop recording</span>
+                <span class="stop-label">{t("Stop recording")}</span>
               </button>
             {:else if recordingInto === null}
               <div class="adder">
@@ -469,33 +470,33 @@
                   class="add"
                   class:open={menuFor === sec.id}
                   onclick={() => (menuFor = menuFor === sec.id ? null : sec.id)}
-                  aria-label="Add to {sec.label}"
+                  aria-label="Add to {t(sec.label)}"
                 >
                   <Icon name={menuFor === sec.id ? "close" : "plus"} size={20} strokeWidth={2} />
                 </button>
                 {#if chips.length === 0 && menuFor !== sec.id}
-                  <span class="start-now">Start now</span>
+                  <span class="start-now">{t("Start now")}</span>
                 {/if}
 
                 {#if menuFor === sec.id}
                   <div class="menu">
                     <button class="mi rec" onclick={() => startRecording(sec.id)}>
-                      <span class="mi-icon"></span> Record keystrokes
+                      <span class="mi-icon"></span> {t("Record keystrokes")}
                     </button>
                     <button class="mi text" onclick={() => { menuFor = null; textFor = sec.id; textDraft = ""; }}>
-                      <span class="mi-icon">T</span> Text & emojis
+                      <span class="mi-icon">T</span> {t("Text & emojis")}
                     </button>
-                    <button class="mi action" disabled title="Runs on the host in G HUB; the device has no onboard equivalent.">
-                      <span class="mi-icon">⚡</span> Action
+                    <button class="mi action" disabled title={t("Runs on the host in G HUB; the device has no onboard equivalent.")}>
+                      <span class="mi-icon">⚡</span> {t("Action")}
                     </button>
                     <button class="mi launch" onclick={() => { menuFor = null; launchFor = sec.id; launchDraft = ""; }}>
-                      <span class="mi-icon">▢</span> Launch application
+                      <span class="mi-icon">▢</span> {t("Launch application")}
                     </button>
                     <button class="mi system" onclick={() => { menuFor = null; systemFor = sec.id; }}>
-                      <span class="mi-icon">S</span> System
+                      <span class="mi-icon">S</span> {t("System")}
                     </button>
                     <button class="mi delay" onclick={() => { menuFor = null; delayFor = sec.id; delayDraft = 100; }}>
-                      <span class="mi-icon">◷</span> Delay
+                      <span class="mi-icon">◷</span> {t("Delay")}
                     </button>
                   </div>
                 {/if}
@@ -506,36 +507,36 @@
           {#if textFor === sec.id}
             <form class="inline" onsubmit={(e) => { e.preventDefault(); addText(sec.id); }}>
               <!-- svelte-ignore a11y_autofocus -->
-              <input type="text" placeholder="Type text to be entered" bind:value={textDraft} autofocus spellcheck="false" />
-              <button type="submit" class="mini">Add</button>
-              <button type="button" class="mini ghost" onclick={() => (textFor = null)}>Cancel</button>
-              <span class="inline-hint">Typed with your keyboard layout. Needs OpenGHub running.</span>
+              <input type="text" placeholder={t("Type text to be entered")} bind:value={textDraft} autofocus spellcheck="false" />
+              <button type="submit" class="mini">{t("Add")}</button>
+              <button type="button" class="mini ghost" onclick={() => (textFor = null)}>{t("Cancel")}</button>
+              <span class="inline-hint">{t("Typed with your keyboard layout. Needs OpenGHub running.")}</span>
             </form>
           {/if}
           {#if launchFor === sec.id}
             <form class="inline" onsubmit={(e) => { e.preventDefault(); addLaunch(sec.id); }}>
               <!-- svelte-ignore a11y_autofocus -->
-              <input type="text" placeholder="Command, e.g. firefox or /usr/bin/obs" bind:value={launchDraft} autofocus spellcheck="false" />
-              <button type="submit" class="mini">Add</button>
-              <button type="button" class="mini ghost" onclick={() => (launchFor = null)}>Cancel</button>
-              <span class="inline-hint">Arguments allowed. Needs OpenGHub running.</span>
+              <input type="text" placeholder={t("Command, e.g. firefox or /usr/bin/obs")} bind:value={launchDraft} autofocus spellcheck="false" />
+              <button type="submit" class="mini">{t("Add")}</button>
+              <button type="button" class="mini ghost" onclick={() => (launchFor = null)}>{t("Cancel")}</button>
+              <span class="inline-hint">{t("Arguments allowed. Needs OpenGHub running.")}</span>
             </form>
           {/if}
           {#if systemFor === sec.id}
             <div class="inline">
               {#each SYSTEM_COMMANDS as c (c.value)}
-                <button type="button" class="mini" onclick={() => addSystem(sec.id, c.value)}>{c.label}</button>
+                <button type="button" class="mini" onclick={() => addSystem(sec.id, c.value)}>{t(c.label)}</button>
               {/each}
-              <button type="button" class="mini ghost" onclick={() => (systemFor = null)}>Cancel</button>
+              <button type="button" class="mini ghost" onclick={() => (systemFor = null)}>{t("Cancel")}</button>
             </div>
           {/if}
           {#if delayFor === sec.id}
             <form class="inline" onsubmit={(e) => { e.preventDefault(); addDelay(sec.id); }}>
               <!-- svelte-ignore a11y_autofocus -->
               <input type="number" min="1" max={MAX_DELAY_MS} bind:value={delayDraft} autofocus />
-              <span class="inline-hint">ms</span>
-              <button type="submit" class="mini">Add</button>
-              <button type="button" class="mini ghost" onclick={() => (delayFor = null)}>Cancel</button>
+              <span class="inline-hint">{t("ms")}</span>
+              <button type="submit" class="mini">{t("Add")}</button>
+              <button type="button" class="mini ghost" onclick={() => (delayFor = null)}>{t("Cancel")}</button>
             </form>
           {/if}
         </section>
@@ -543,8 +544,8 @@
     </div>
 
     <footer class="edit-foot" class:dim={recordingInto !== null}>
-      <button class="reset" onclick={reset} disabled={recordingInto !== null || !dirty}>Reset</button>
-      <button class="save" onclick={save} disabled={recordingInto !== null || !dirty || !hasSteps}>Save</button>
+      <button class="reset" onclick={reset} disabled={recordingInto !== null || !dirty}>{t("Reset")}</button>
+      <button class="save" onclick={save} disabled={recordingInto !== null || !dirty || !hasSteps}>{t("Save")}</button>
     </footer>
   {/if}
 </div>

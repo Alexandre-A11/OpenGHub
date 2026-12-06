@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { t } from "$lib/i18n.svelte";
   import { artwork } from "$lib/stores/artwork.svelte";
   import { spotFor, type ZoneSpot } from "$lib/zones";
   import type { DeviceKind } from "$lib/types";
@@ -263,7 +264,7 @@
       {/if}
     </div>
   {:else if kind === "mouse"}
-    <svg viewBox="0 0 130 210" role="img" aria-label="Mouse">
+    <svg viewBox="0 0 130 210" role="img" aria-label={t("Mouse")}>
       <defs>
         <linearGradient id="{uid}-body" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stop-color="#4a4a52" />
@@ -308,7 +309,7 @@
       <path d="M65 133v14M65 147h6" stroke={lit ? glowColor : "#33333a"} stroke-width="2.2" fill="none" stroke-linecap="round" opacity={lit ? glowAlpha : 1} />
     </svg>
   {:else if kind === "keyboard"}
-    <svg viewBox="0 0 470 170" role="img" aria-label="Keyboard">
+    <svg viewBox="0 0 470 170" role="img" aria-label={t("Keyboard")}>
       <defs>
         <linearGradient id="{uid}-case" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#3a3a42" />
@@ -369,7 +370,7 @@
       <path d="M40 29v10M40 39h4.5" stroke="#1b1b1f" stroke-width="1.8" fill="none" stroke-linecap="round" />
     </svg>
   {:else if kind === "headset"}
-    <svg viewBox="0 0 200 200" role="img" aria-label="Headset">
+    <svg viewBox="0 0 200 200" role="img" aria-label={t("Headset")}>
       <defs>
         <linearGradient id="{uid}-cup" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stop-color="#43434c" />
@@ -393,7 +394,7 @@
       <circle cx="88" cy="182" r="7" fill="#1c1c21" stroke="#0f0f13" stroke-width="1.5" />
     </svg>
   {:else if kind === "light"}
-    <svg viewBox="0 0 200 210" role="img" aria-label="Light">
+    <svg viewBox="0 0 200 210" role="img" aria-label={t("Light")}>
       <defs>
         <linearGradient id="{uid}-panel" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#ffffff" />
@@ -419,7 +420,7 @@
       <ellipse cx="100" cy="178" rx="44" ry="10" fill="#33333b" />
     </svg>
   {:else if kind === "microphone"}
-    <svg viewBox="0 0 170 210" role="img" aria-label="Microphone">
+    <svg viewBox="0 0 170 210" role="img" aria-label={t("Microphone")}>
       <defs>
         <linearGradient id="{uid}-mic" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stop-color="#3c3c45" />
@@ -445,7 +446,7 @@
       <ellipse cx="53" cy="179" rx="40" ry="10" fill="#33333b" />
     </svg>
   {:else if kind === "speaker"}
-    <svg viewBox="0 0 140 210" role="img" aria-label="Speaker">
+    <svg viewBox="0 0 140 210" role="img" aria-label={t("Speaker")}>
       <ellipse cx="70" cy="198" rx="44" ry="7" fill="#000" opacity="0.5" />
       <rect x="22" y="16" width="96" height="170" rx="14" fill="#25252c" stroke="#0e0e12" stroke-width="1.5" />
       <circle cx="70" cy="128" r="34" fill="#141418" stroke="#33333b" stroke-width="2" />
@@ -454,7 +455,7 @@
       <rect x="30" y="176" width="80" height="5" rx="2.5" fill={lit ? glowColor : "#2e2e36"} opacity={lit ? glowAlpha : 1} />
     </svg>
   {:else if kind === "webcam"}
-    <svg viewBox="0 0 200 180" role="img" aria-label="Webcam">
+    <svg viewBox="0 0 200 180" role="img" aria-label={t("Webcam")}>
       <ellipse cx="100" cy="170" rx="46" ry="7" fill="#000" opacity="0.5" />
       <rect x="40" y="30" width="120" height="76" rx="16" fill="#25252c" stroke="#0e0e12" stroke-width="1.5" />
       <circle cx="100" cy="68" r="26" fill="#101014" stroke="#3a3a44" stroke-width="2.5" />
@@ -464,7 +465,7 @@
       <rect x="70" y="140" width="60" height="22" rx="6" fill="#2a2a32" />
     </svg>
   {:else if kind === "wheel"}
-    <svg viewBox="0 0 200 200" role="img" aria-label="Racing wheel">
+    <svg viewBox="0 0 200 200" role="img" aria-label={t("Racing wheel")}>
       <ellipse cx="100" cy="190" rx="56" ry="8" fill="#000" opacity="0.5" />
       <circle cx="100" cy="96" r="76" fill="none" stroke="#26262d" stroke-width="20" />
       <circle cx="100" cy="96" r="76" fill="none" stroke="#3a3a44" stroke-width="5" />
@@ -473,14 +474,14 @@
       <rect x="84" y="88" width="32" height="8" rx="4" fill={lit ? glowColor : "#2e2e36"} opacity={lit ? glowAlpha : 1} />
     </svg>
   {:else if kind === "receiver"}
-    <svg viewBox="0 0 200 120" role="img" aria-label="Receiver">
+    <svg viewBox="0 0 200 120" role="img" aria-label={t("Receiver")}>
       <rect x="40" y="36" width="90" height="48" rx="8" fill="#25252c" stroke="#0e0e12" stroke-width="1.5" />
       <rect x="128" y="50" width="36" height="20" rx="3" fill="#9a9aa4" />
       <rect x="132" y="54" width="28" height="12" rx="2" fill="#6d6d78" />
       <path d="M62 50v20M76 46v28" stroke="#3a3a44" stroke-width="4" stroke-linecap="round" />
     </svg>
   {:else}
-    <svg viewBox="0 0 180 180" role="img" aria-label="Device">
+    <svg viewBox="0 0 180 180" role="img" aria-label={t("Device")}>
       <rect x="30" y="30" width="120" height="120" rx="22" fill="#25252c" stroke="#0e0e12" stroke-width="1.5" />
       <rect x="62" y="62" width="56" height="56" rx="10" fill="#16161b" stroke="#3a3a44" stroke-width="2" />
     </svg>

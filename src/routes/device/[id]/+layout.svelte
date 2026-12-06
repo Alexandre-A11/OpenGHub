@@ -5,6 +5,7 @@
    * icon rail runs down the left with the gear parked at the bottom, and the
    * active section fills the rest.
    */
+  import { t } from "$lib/i18n.svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import Icon from "$lib/components/Icon.svelte";
@@ -24,42 +25,42 @@
 {#if !device}
   <div class="missing">
     <Icon name="alert" size={32} strokeWidth={1.3} />
-    <h2>Device not available</h2>
-    <p>It may have been unplugged or gone to sleep.</p>
-    <a href="/">Back to dashboard</a>
+    <h2>{t("Device not available")}</h2>
+    <p>{t("It may have been unplugged or gone to sleep.")}</p>
+    <a href="/">{t("Back to dashboard")}</a>
   </div>
 {:else}
   <div class="device-page">
     <header class="head">
-      <button class="back" onclick={() => goto("/")} aria-label="Back to devices">
+      <button class="back" onclick={() => goto("/")} aria-label={t("Back to devices")}>
         <Icon name="arrowLeft" size={22} strokeWidth={1.8} />
       </button>
       <h1>{device.name}</h1>
 
       {#if device.onboardMode}
-        <span class="onboard-badge" title="Settings are written into the device's memory">
+        <span class="onboard-badge" title={t("Settings are written into the device's memory")}>
           <Icon name="chip" size={14} strokeWidth={1.8} />
-          On-board memory mode
+          {t("On-board memory mode")}
         </span>
       {/if}
 
       <div class="right">
         <ProfilePicker />
-        <button class="icon-btn" aria-label="Account">
+        <button class="icon-btn" aria-label={t("Account")}>
           <Icon name="user" size={20} strokeWidth={1.7} />
         </button>
       </div>
     </header>
 
     <div class="body">
-      <nav class="rail" aria-label="Device sections">
+      <nav class="rail" aria-label={t("Device sections")}>
         {#each railTabs as tab (tab.id)}
           <a
             class="tab"
             class:active={tab.id === currentTab}
             href="/device/{device.id}/{tab.id}"
-            title={tab.label}
-            aria-label={tab.label}
+            title={t(tab.label)}
+            aria-label={t(tab.label)}
           >
             <Icon name={tab.icon} size={22} strokeWidth={1.7} />
           </a>
@@ -68,8 +69,8 @@
           class="tab gear"
           class:active={currentTab === "settings"}
           href="/device/{device.id}/settings"
-          title="Settings"
-          aria-label="Device settings"
+          title={t("Settings")}
+          aria-label={t("Device settings")}
         >
           <Icon name="gear" size={22} strokeWidth={1.7} />
         </a>

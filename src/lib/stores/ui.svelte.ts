@@ -1,3 +1,4 @@
+import { t } from "$lib/i18n.svelte";
 /** Transient interface state: the nav drawer, dashboard layout and toasts. */
 
 export type DashboardView = "grid" | "list";
@@ -29,7 +30,9 @@ class UiStore {
   }
 
   toast(message: string, tone: Toast["tone"] = "info", ttl = 4000) {
-    const toast: Toast = { id: ++toastId, message, tone };
+    // Messages are written in English; the table turns them into the
+    // interface language (backend errors included, when listed).
+    const toast: Toast = { id: ++toastId, message: t(message), tone };
     this.toasts = [...this.toasts, toast];
     setTimeout(() => this.dismiss(toast.id), ttl);
   }

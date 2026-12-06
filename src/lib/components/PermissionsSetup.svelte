@@ -7,6 +7,7 @@
    * never handles the password. Shown until the rule is current, unless the
    * user ticks "don't ask again"; the Devices page keeps an Install button.
    */
+  import { t } from "$lib/i18n.svelte";
   import * as api from "$lib/api";
   import Icon from "$lib/components/Icon.svelte";
   import { configStore } from "$lib/stores/config.svelte";
@@ -60,41 +61,39 @@
   <div class="scrim" role="presentation">
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="perm-title">
       <span class="badge"><Icon name="lock" size={26} strokeWidth={1.6} /></span>
-      <h2 id="perm-title">{status.installed ? "Update device access" : "Set up device access"}</h2>
+      <h2 id="perm-title">{t(status.installed ? "Update device access" : "Set up device access")}</h2>
       <p>
         {#if status.installed}
-          The udev rule OpenGHub installed earlier is out of date — this version also needs
-          <code>/dev/uinput</code> for the wheel driver and virtual keyboard.
+          {t("The udev rule OpenGHub installed earlier is out of date — this version also needs")}
+          <code>/dev/uinput</code> {t("for the wheel driver and virtual keyboard.")}
         {:else}
-          Linux gives only root access to Logitech devices. OpenGHub installs a small udev rule
-          (<code>{status.path}</code>) that hands your devices and <code>/dev/uinput</code> to
-          whoever is logged in at the desktop.
+          {t("Linux gives only root access to Logitech devices. OpenGHub installs a small udev rule (")}<code>{status.path}</code>{t(") that hands your devices and")} <code>/dev/uinput</code> {t("to whoever is logged in at the desktop.")}
         {/if}
         {#if status.stale}
-          The old <code>99-openghub.rules</code> is removed at the same time.
+          {t("The old")} <code>99-openghub.rules</code> {t("is removed at the same time.")}
         {/if}
       </p>
       {#if status.canInstall}
-        <p class="sub">Your desktop will ask for your password (administrator rights are needed once).</p>
+        <p class="sub">{t("Your desktop will ask for your password (administrator rights are needed once).")}</p>
         <label class="check">
           <input type="checkbox" bind:checked={dontAsk} />
-          <span>Don't ask again</span>
+          <span>{t("Don't ask again")}</span>
         </label>
         <div class="actions">
-          <button class="secondary" onclick={later} disabled={installing}>Not now</button>
+          <button class="secondary" onclick={later} disabled={installing}>{t("Not now")}</button>
           <button class="primary" onclick={install} disabled={installing}>
-            {installing ? "Waiting for authentication…" : "Install"}
+            {t(installing ? "Waiting for authentication…" : "Install")}
           </button>
         </div>
       {:else}
         <p class="sub">
-          <code>pkexec</code> (polkit) is not available here, so run this in a terminal:
+          <code>pkexec</code> {t("(polkit) is not available here, so run this in a terminal:")}
         </p>
         <pre>sudo cp packaging/70-openghub.rules {status.path}
 sudo udevadm control --reload-rules
 sudo udevadm trigger --action=add --subsystem-match=hidraw</pre>
         <div class="actions">
-          <button class="primary" onclick={later}>OK</button>
+          <button class="primary" onclick={later}>{t("OK")}</button>
         </div>
       {/if}
     </div>

@@ -203,6 +203,7 @@
   function shown(index: number): number {
     return dragging === index && dragValue !== null ? dragValue : stages[index];
   }
+  import { t } from "$lib/i18n.svelte";
 </script>
 
 <div class="dpi-slider" class:disabled>
@@ -251,7 +252,7 @@
                 else select(i);
               }}
               ondblclick={(e) => e.stopPropagation()}
-              title="Click to select · double-click to type a value"
+              title={t("Click to select · double-click to type a value")}
             >
               {value.toLocaleString()}
             </button>

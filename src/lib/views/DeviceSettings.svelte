@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Per-device settings, live state and the HID++ feature dump. */
+  import { t } from "$lib/i18n.svelte";
   import * as api from "$lib/api";
   import Icon from "$lib/components/Icon.svelte";
   import Segmented from "$lib/components/Segmented.svelte";
@@ -189,7 +190,7 @@
     fwChecking = true;
     try {
       fw = await api.refreshFirmwareCatalog(device.id);
-      if (fw.state === "updateAvailable") ui.toast(`Firmware ${fw.package?.version} is available.`, "info", 4000);
+      if (fw.state === "updateAvailable") ui.toast(t("Firmware {v} is available.", { v: fw.package?.version ?? "" }), "info", 4000);
       else if (fw.state === "upToDate") ui.toast("Firmware is up to date.", "success", 3000);
     } catch (e) {
       ui.toast(api.errorMessage(e), "error", 7000);
@@ -206,7 +207,7 @@
       ui.toast("Firmware updated.", "success", 5000);
       fw = await api.checkFirmware(device.id).catch(() => fw);
     } catch (e) {
-      ui.toast(`Firmware update failed: ${api.errorMessage(e)}`, "error", 10000);
+      ui.toast(t("Firmware update failed: {error}", { error: t(api.errorMessage(e)) }), "error", 10000);
     }
   }
 
@@ -229,25 +230,25 @@
   <div class="grid">
   <section class="card panel">
     <div class="panel-head">
-      <h2 class="section-title">Device</h2>
+      <h2 class="section-title">{t("Device")}</h2>
       <button class="ghost" onclick={refresh} disabled={refreshing}>
         <Icon name="refresh" size={14} />
-        {refreshing ? "Reading…" : "Refresh"}
+        {t(refreshing ? "Reading…" : "Refresh")}
       </button>
     </div>
 
     <dl class="facts">
-      <div><dt>Name</dt><dd>{device.name}</dd></div>
-      <div><dt>Connection</dt><dd>{connectionLabel(device.connection)}</dd></div>
-      <div><dt>Vendor / product</dt><dd>{hex(device.vendorId)} : {hex(device.productId)}</dd></div>
-      <div><dt>HID++ version</dt><dd>{device.protocolVersion || "—"}</dd></div>
-      <div><dt>Serial</dt><dd>{device.serial ?? "—"}</dd></div>
-      <div><dt>Status</dt><dd>{device.online ? "Connected" : "Offline"}</dd></div>
+      <div><dt>{t("Name")}</dt><dd>{device.name}</dd></div>
+      <div><dt>{t("Connection")}</dt><dd>{t(connectionLabel(device.connection))}</dd></div>
+      <div><dt>{t("Vendor / product")}</dt><dd>{hex(device.vendorId)} : {hex(device.productId)}</dd></div>
+      <div><dt>{t("HID++ version")}</dt><dd>{device.protocolVersion || "—"}</dd></div>
+      <div><dt>{t("Serial")}</dt><dd>{device.serial ?? "—"}</dd></div>
+      <div><dt>{t("Status")}</dt><dd>{t(device.online ? "Connected" : "Offline")}</dd></div>
     </dl>
   </section>
 
   <section class="card panel">
-    <h2 class="section-title">Power</h2>
+    <h2 class="section-title">{t("Power")}</h2>
     {#if device.battery}
       <div class="battery">
         <div class="gauge">
@@ -259,58 +260,58 @@
         </div>
         <div class="battery-meta">
           <strong>{device.battery.percentage}%</strong>
-          <span>{batteryLabel(device.battery)}</span>
+          <span>{t(batteryLabel(device.battery))}</span>
           {#if device.battery.voltageMv}
             <span>{(device.battery.voltageMv / 1000).toFixed(2)} V</span>
           {/if}
           {#if device.battery.approximate}
-            <span class="approx">Estimated from coarse levels</span>
+            <span class="approx">{t("Estimated from coarse levels")}</span>
           {/if}
         </div>
       </div>
     {:else}
-      <p class="none">This device has no battery.</p>
+      <p class="none">{t("This device has no battery.")}</p>
     {/if}
   </section>
 
   <section class="card panel">
-    <h2 class="section-title">Report rate</h2>
+    <h2 class="section-title">{t("Report rate")}</h2>
     {#if device.reportRate && rateOptions.length}
       <Segmented value={device.reportRate.currentHz} options={rateOptions} onselect={setRate} />
     {:else}
-      <p class="none">Fixed report rate.</p>
+      <p class="none">{t("Fixed report rate.")}</p>
     {/if}
   </section>
 
   <section class="card panel">
-    <h2 class="section-title">Capabilities</h2>
+    <h2 class="section-title">{t("Capabilities")}</h2>
     <ul class="caps">
       <li class:on={device.capabilities.dpi}>
         <Icon name={device.capabilities.dpi ? "check" : "close"} size={13} strokeWidth={2.2} />
-        Adjustable DPI <code>0x2201</code>
+        {t("Adjustable DPI")} <code>0x2201</code>
       </li>
       <li class:on={device.capabilities.reportRate}>
         <Icon name={device.capabilities.reportRate ? "check" : "close"} size={13} strokeWidth={2.2} />
-        Report rate <code>0x8060</code>
+        {t("Report rate")} <code>0x8060</code>
       </li>
       <li class:on={device.capabilities.battery}>
         <Icon name={device.capabilities.battery ? "check" : "close"} size={13} strokeWidth={2.2} />
-        Battery <code>0x1000 / 0x1004</code>
+        {t("Battery")} <code>0x1000 / 0x1004</code>
       </li>
       <li class:on={device.capabilities.lighting}>
         <Icon name={device.capabilities.lighting ? "check" : "close"} size={13} strokeWidth={2.2} />
-        Lighting <code>0x8070 / 0x8071</code>
+        {t("Lighting")} <code>0x8070 / 0x8071</code>
       </li>
       <li class:on={device.capabilities.onboardMemory}>
         <Icon name={device.capabilities.onboardMemory ? "check" : "close"} size={13} strokeWidth={2.2} />
-        Onboard profiles <code>0x8100</code>
+        {t("Onboard profiles")} <code>0x8100</code>
       </li>
     </ul>
   </section>
 
   {#if device.firmware?.length}
     <section class="card panel">
-      <h2 class="section-title">Firmware</h2>
+      <h2 class="section-title">{t("Firmware")}</h2>
       <dl class="facts">
         {#each device.firmware as f (f.kind + f.version)}
           <div>
@@ -323,35 +324,35 @@
       {#if fwProgress && !fwProgress.done}
         <div class="fw-progress">
           <div class="bar"><div class="fill" style="width: {fwProgress.percent}%"></div></div>
-          <p class="none">{fwProgress.stage}… {fwProgress.percent}% — do not unplug the device.</p>
+          <p class="none">{fwProgress.stage}… {fwProgress.percent}{t("% — do not unplug the device.")}</p>
         </div>
       {:else if fw?.state === "updateAvailable" && fw.package}
         <div class="fw-update">
-          <p class="fw-head"><Icon name="alert" size={15} /> Update available: <strong>{fw.package.version}</strong>
-            {#if fw.installedGhub}<span class="dim">(installed {fw.installedGhub})</span>{/if}
+          <p class="fw-head"><Icon name="alert" size={15} /> {t("Update available:")} <strong>{fw.package.version}</strong>
+            {#if fw.installedGhub}<span class="dim">{t("(installed")} {fw.installedGhub})</span>{/if}
           </p>
           {#if fw.package.releaseNotes}
             <div class="notes">{@html safeNotes(fw.package.releaseNotes)}</div>
           {/if}
           {#each fw.blockers as b (b)}
-            <p class="fw-block">{blockerText[b] ?? b}</p>
+            <p class="fw-block">{t(blockerText[b] ?? b)}</p>
           {/each}
           <div class="fw-actions">
-            <button class="cal" onclick={() => (fwConfirm = true)} disabled={fw.blockers.length > 0}>Update firmware</button>
-            <button class="ghost" onclick={checkFirmware} disabled={fwChecking}>{fwChecking ? "Checking…" : "Check again"}</button>
+            <button class="cal" onclick={() => (fwConfirm = true)} disabled={fw.blockers.length > 0}>{t("Update firmware")}</button>
+            <button class="ghost" onclick={checkFirmware} disabled={fwChecking}>{t(fwChecking ? "Checking…" : "Check again")}</button>
           </div>
         </div>
       {:else}
         <div class="fw-actions">
           <button class="ghost" onclick={checkFirmware} disabled={fwChecking}>
             <Icon name="refresh" size={13} />
-            {fwChecking ? "Checking…" : "Check for updates"}
+            {t(fwChecking ? "Checking…" : "Check for updates")}
           </button>
           <span class="none">
-            {#if fw?.state === "upToDate"}Up to date{#if fw.package} ({fw.package.version}){/if}.
-            {:else if fw?.state === "unknown" && fw.package}A package ({fw.package.version}) exists but could not be compared with what is installed.
-            {:else if fw?.state === "noPackage"}No firmware package is published for this device{#if fw.catalogFetched} (catalogue from {fw.catalogFetched}){/if}.
-            {:else if fw === null}Firmware packages come from Logitech's public depots.
+            {#if fw?.state === "upToDate"}{t("Up to date")}{#if fw.package} ({fw.package.version}){/if}.
+            {:else if fw?.state === "unknown" && fw.package}{t("A package (")}{fw.package.version}{t(") exists but could not be compared with what is installed.")}
+            {:else if fw?.state === "noPackage"}{t("No firmware package is published for this device")}{#if fw.catalogFetched} {t("(catalogue from")} {fw.catalogFetched}){/if}.
+            {:else if fw === null}{t("Firmware packages come from Logitech's public depots.")}
             {/if}
           </span>
         </div>
@@ -362,10 +363,10 @@
 
   {#if device.capabilities.onboardMemory}
     <section class="card panel">
-      <h2 class="section-title">Power management</h2>
-      <p class="none">Stored in the device's onboard profile, so it applies with OpenGHub closed too.</p>
+      <h2 class="section-title">{t("Power management")}</h2>
+      <p class="none">{t("Stored in the device's onboard profile, so it applies with OpenGHub closed too.")}</p>
       <div class="field-row">
-        <span class="field-label">Auto sleep after</span>
+        <span class="field-label">{t("Auto sleep after")}</span>
         <div class="select">
           <select value={ds.autoSleepMin} onchange={(e) => saveDs({ autoSleepMin: Number(e.currentTarget.value) })}>
             {#each SLEEP_OPTIONS as m (m)}
@@ -376,7 +377,7 @@
         </div>
       </div>
       <div class="field-row">
-        <span class="field-label">Inactivity lighting off after</span>
+        <span class="field-label">{t("Inactivity lighting off after")}</span>
         <div class="select">
           <select value={ds.inactivityLightingMin} onchange={(e) => saveDs({ inactivityLightingMin: Number(e.currentTarget.value) })}>
             {#each SLEEP_OPTIONS as m (m)}
@@ -391,13 +392,13 @@
 
   {#if device.capabilities.battery && device.capabilities.lighting}
     <section class="card panel">
-      <h2 class="section-title">Low battery mode</h2>
+      <h2 class="section-title">{t("Low battery mode")}</h2>
       <label class="check">
         <input type="checkbox" checked={ds.lowBatteryMode} onchange={(e) => saveDs({ lowBatteryMode: e.currentTarget.checked })} />
-        <span>Dim the lighting when the battery runs low</span>
+        <span>{t("Dim the lighting when the battery runs low")}</span>
       </label>
       <div class="field-row">
-        <span class="field-label">Below</span>
+        <span class="field-label">{t("Below")}</span>
         <div class="select">
           <select value={ds.lowBatteryThreshold} onchange={(e) => saveDs({ lowBatteryThreshold: Number(e.currentTarget.value) })}>
             {#each [5, 10, 15, 20, 30] as t (t)}
@@ -408,7 +409,7 @@
         </div>
       </div>
       <div class="field-row">
-        <span class="field-label">Lighting brightness</span>
+        <span class="field-label">{t("Lighting brightness")}</span>
         <div class="select">
           <select value={ds.lowBatteryBrightness} onchange={(e) => saveDs({ lowBatteryBrightness: Number(e.currentTarget.value) })}>
             {#each [0, 10, 20, 30, 50] as b (b)}
@@ -423,22 +424,19 @@
 
   {#if device.kind === "mouse"}
     <section class="card panel">
-      <h2 class="section-title">Button layout</h2>
+      <h2 class="section-title">{t("Button layout")}</h2>
       <label class="check">
         <input type="checkbox" checked={ds.leftHanded} onchange={(e) => saveDs({ leftHanded: e.currentTarget.checked })} />
-        <span>Left-handed: swap primary and secondary click</span>
+        <span>{t("Left-handed: swap primary and secondary click")}</span>
       </label>
     </section>
   {/if}
 
   {#if device.capabilities.onboardMemory}
     <section class="card panel">
-      <h2 class="section-title">On-board memory mode</h2>
+      <h2 class="section-title">{t("On-board memory mode")}</h2>
       <p class="none">
-        With on-board memory mode on, the device runs the profile stored in its own memory:
-        DPI ladder, report rate, lighting and button assignments are written into it, and they
-        keep working on any computer with OpenGHub closed. Off, OpenGHub drives the device live
-        (software effects, live assignments). Currently
+        {t("With on-board memory mode on, the device runs the profile stored in its own memory: DPI ladder, report rate, lighting and button assignments are written into it, and they keep working on any computer with OpenGHub closed. Off, OpenGHub drives the device live (software effects, live assignments). Currently")}
         <strong>{device.onboardMode ? "on" : "off"}</strong>.
       </p>
       <label class="check">
@@ -447,24 +445,21 @@
           checked={device.onboardMode === true}
           onchange={(e) => toggleOnboardMode(e.currentTarget.checked)}
         />
-        <span>Store the active profile on the device (on-board memory mode)</span>
+        <span>{t("Store the active profile on the device (on-board memory mode)")}</span>
       </label>
     </section>
 
     <section class="card panel">
-      <h2 class="section-title">On-board memory slots</h2>
+      <h2 class="section-title">{t("On-board memory slots")}</h2>
       <p class="none">
-        Each slot holds a profile the device can run without OpenGHub. Disabled slots are skipped
-        when cycling profiles{device.kind === "keyboard" ? "; on this keyboard slot 1–3 are M1–M3" : ""}.
-        Writing a profile puts its DPI, lighting and button bindings (not macros) into the slot;
-        the memory is backed up first.
+        {t("Each slot holds a profile the device can run without OpenGHub. Disabled slots are skipped when cycling profiles")}{device.kind === "keyboard" ? "; on this keyboard slot 1–3 are M1–M3" : ""}{t(". Writing a profile puts its DPI, lighting and button bindings (not macros) into the slot; the memory is backed up first.")}
       </p>
       {#each slots as slot (slot.index)}
         <div class="slot">
           <span class="slot-name">
-            Slot {slot.index + 1}
-            {#if slot.active}<em>active</em>{/if}
-            {#if !slot.enabled}<em class="off">disabled</em>{/if}
+            {t("Slot")} {slot.index + 1}
+            {#if slot.active}<em>{t("active")}</em>{/if}
+            {#if !slot.enabled}<em class="off">{t("disabled")}</em>{/if}
           </span>
           <button
             class="mini"
@@ -475,10 +470,10 @@
                 `Slot ${slot.index + 1} ${slot.enabled ? "disabled" : "enabled"}.`,
               )}
           >
-            {slot.enabled ? "Disable" : "Enable"}
+            {t(slot.enabled ? "Disable" : "Enable")}
           </button>
           <select bind:value={slotProfile[slot.index]}>
-            <option value={undefined}>Choose a profile…</option>
+            <option value={undefined}>{t("Choose a profile…")}</option>
             {#each configStore.profiles as p (p.id)}
               <option value={p.id}>{p.name}</option>
             {/each}
@@ -492,7 +487,7 @@
                 `Profile written to slot ${slot.index + 1}.`,
               )}
           >
-            Write
+            {t("Write")}
           </button>
         </div>
       {/each}
@@ -501,29 +496,27 @@
 
   {#if device.capabilities.wheel}
     <section class="card panel">
-      <h2 class="section-title">Wheel center</h2>
+      <h2 class="section-title">{t("Wheel center")}</h2>
       <p class="none">
-        Use the calibrate function to reset the center position of your wheel if it is slightly
-        off center.
+        {t("Use the calibrate function to reset the center position of your wheel if it is slightly off center.")}
       </p>
       <div class="wheel-actions">
         <button class="cal" onclick={() => { calStep = "start"; calError = null; }}>
-          Calibrate wheel center position
+          {t("Calibrate wheel center position")}
         </button>
         {#if wheelSettings?.centerOffset}
           <button class="ghost" onclick={resetCenter}>
-            Clear offset ({(wheelSettings.centerOffset / 32768 * (wheelSettings.rangeDeg / 2)).toFixed(1)}°)
+            {t("Clear offset (")}{(wheelSettings.centerOffset / 32768 * (wheelSettings.rangeDeg / 2)).toFixed(1)}°)
           </button>
         {/if}
       </div>
     </section>
 
     <section class="card panel">
-      <h2 class="section-title">Force feedback driver</h2>
+      <h2 class="section-title">{t("Force feedback driver")}</h2>
       <p class="none">
-        OpenGHub provides force feedback to games itself: a virtual wheel on <code>uinput</code>
-        receives the effects games upload and drives the real wheel. No kernel module needed.
-        Status: <strong>{device.wheel?.driverRunning ? "running" : "stopped"}</strong>.
+        {t("OpenGHub provides force feedback to games itself: a virtual wheel on")} <code>uinput</code>
+        {t("receives the effects games upload and drives the real wheel. No kernel module needed. Status:")} <strong>{device.wheel?.driverRunning ? "running" : "stopped"}</strong>.
       </p>
       <label class="check">
         <input
@@ -531,23 +524,22 @@
           checked={configStore.settings.wheelDriver ?? true}
           onchange={(e) => toggleDriver(e.currentTarget.checked)}
         />
-        <span>Enable the force-feedback driver</span>
+        <span>{t("Enable the force-feedback driver")}</span>
       </label>
     </section>
   {/if}
 
   <section class="card panel wide">
     <div class="panel-head">
-      <h2 class="section-title">HID++ features</h2>
+      <h2 class="section-title">{t("HID++ features")}</h2>
       <button class="ghost" onclick={loadFeatures} disabled={loadingFeatures}>
         <Icon name="chip" size={14} />
-        {loadingFeatures ? "Enumerating…" : "Enumerate"}
+        {t(loadingFeatures ? "Enumerating…" : "Enumerate")}
       </button>
     </div>
 
     <p class="none">
-      Walks feature <code>0x0001</code> and lists everything the device exposes — useful when
-      adding support for hardware that is not in the registry yet.
+      {t("Walks feature")} <code>0x0001</code> {t("and lists everything the device exposes — useful when adding support for hardware that is not in the registry yet.")}
     </p>
 
     {#if featureError}
@@ -557,7 +549,7 @@
     {#if features.length}
       <table>
         <thead>
-          <tr><th>ID</th><th>Feature</th><th>Index</th><th>Flags</th></tr>
+          <tr><th>{t("ID")}</th><th>{t("Feature")}</th><th>{t("Index")}</th><th>{t("Flags")}</th></tr>
         </thead>
         <tbody>
           {#each features as feature (feature.id + feature.index)}
@@ -566,8 +558,8 @@
               <td>{feature.name}</td>
               <td><code>{feature.index}</code></td>
               <td class="flags">
-                {#if feature.obsolete}<span>obsolete</span>{/if}
-                {#if feature.hidden}<span>hidden</span>{/if}
+                {#if feature.obsolete}<span>{t("obsolete")}</span>{/if}
+                {#if feature.hidden}<span>{t("hidden")}</span>{/if}
               </td>
             </tr>
           {/each}
@@ -582,20 +574,16 @@
   <div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && (fwConfirm = false)}>
     <div class="dialog" role="dialog" aria-modal="true">
       <Icon name="alert" size={30} strokeWidth={1.5} />
-      <h3>Update {device.name} to firmware {fw.package.version}?</h3>
+      <h3>{t("Update")} {device.name} {t("to firmware")} {fw.package.version}?</h3>
       <p>
-        The device restarts into its bootloader, receives the new firmware over USB and restarts
-        again. It takes about a minute. <strong>Keep the device plugged in and do not close
-        OpenGHub.</strong> If the transfer is interrupted, the device stays in its bootloader and
-        the update can simply be run again.
+        {t("The device restarts into its bootloader, receives the new firmware over USB and restarts again. It takes about a minute.")} <strong>{t("Keep the device plugged in and do not close OpenGHub.")}</strong> {t("If the transfer is interrupted, the device stays in its bootloader and the update can simply be run again.")}
       </p>
       <p>
-        This uses the same HID++ DFU sequence as fwupd. It has not been exercised on every
-        device family — if you have any doubt, wait for G HUB on another machine.
+        {t("This uses the same HID++ DFU sequence as fwupd. It has not been exercised on every device family — if you have any doubt, wait for G HUB on another machine.")}
       </p>
       <div class="dialog-actions">
-        <button class="ghost" onclick={() => (fwConfirm = false)}>Cancel</button>
-        <button class="cal" onclick={runFirmwareUpdate}>Update</button>
+        <button class="ghost" onclick={() => (fwConfirm = false)}>{t("Cancel")}</button>
+        <button class="cal" onclick={runFirmwareUpdate}>{t("Update")}</button>
       </div>
     </div>
   </div>
@@ -606,28 +594,27 @@
     <div class="dialog" role="dialog" aria-modal="true">
       {#if calStep === "start"}
         <Icon name="alert" size={30} strokeWidth={1.5} />
-        <h3>Set current wheel position as center?</h3>
+        <h3>{t("Set current wheel position as center?")}</h3>
         <p>
-          Hold the wheel in the desired center position, and press Calibrate to set it as the
-          new center position of the wheel.
+          {t("Hold the wheel in the desired center position, and press Calibrate to set it as the new center position of the wheel.")}
           <br /><br />
-          NOTE - The maximum offset that you can apply to the center position is ±{CAL_MAX_DEG}
-          degrees.
+          {t("NOTE - The maximum offset that you can apply to the center position is ±")}{CAL_MAX_DEG}
+          {t("degrees.")}
         </p>
         {#if calError}
           <p class="cal-error">{calError}</p>
         {/if}
         <div class="dialog-actions">
-          <button class="ghost" onclick={() => (calStep = "idle")}>Cancel</button>
-          <button class="cal" onclick={calibrate} disabled={calibrating}>{calibrating ? "Calibrating…" : "Calibrate"}</button>
+          <button class="ghost" onclick={() => (calStep = "idle")}>{t("Cancel")}</button>
+          <button class="cal" onclick={calibrate} disabled={calibrating}>{t(calibrating ? "Calibrating…" : "Calibrate")}</button>
         </div>
       {:else}
         <Icon name="check" size={30} strokeWidth={1.8} />
-        <h3>Your wheel's center position is now set.</h3>
-        <p>Finish or Recalibrate the wheel's center position.</p>
+        <h3>{t("Your wheel's center position is now set.")}</h3>
+        <p>{t("Finish or Recalibrate the wheel's center position.")}</p>
         <div class="dialog-actions">
-          <button class="ghost" onclick={() => (calStep = "start")}>Recalibrate</button>
-          <button class="cal" onclick={() => (calStep = "idle")}>Finish</button>
+          <button class="ghost" onclick={() => (calStep = "start")}>{t("Recalibrate")}</button>
+          <button class="cal" onclick={() => (calStep = "idle")}>{t("Finish")}</button>
         </div>
       {/if}
     </div>

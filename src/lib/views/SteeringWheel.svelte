@@ -9,6 +9,7 @@
    * Sensitivity and the force-feedback torque act inside OpenGHub's own
    * driver, which is what games talk to.
    */
+  import { t } from "$lib/i18n.svelte";
   import { untrack } from "svelte";
   import * as api from "$lib/api";
   import DeviceArt from "$lib/components/DeviceArt.svelte";
@@ -104,7 +105,7 @@
     try {
       settings = await api.setWheelSettings(device.id, next);
     } catch (e) {
-      ui.toast(`Could not apply: ${api.errorMessage(e)}`, "error", 6000);
+      ui.toast(t("Could not apply: {error}", { error: t(api.errorMessage(e)) }), "error", 6000);
     } finally {
       busy = false;
     }
@@ -200,14 +201,14 @@
   }
 </script>
 
-<DeviceWorkspace title="Steering Wheel">
+<DeviceWorkspace title={t("Steering Wheel")}>
   {#snippet panel()}
     <Slider
       value={settings.rangeDeg}
       min={rangeMin}
       max={rangeMax}
       step={10}
-      label="Operating range"
+      label={t("Operating range")}
       oninput={(v) => (settings = { ...settings, rangeDeg: v })}
       onchange={(v) => commit({ rangeDeg: v })}
     />
@@ -216,7 +217,7 @@
       value={settings.sensitivity}
       min={0}
       max={100}
-      label="Sensitivity"
+      label={t("Sensitivity")}
       oninput={(v) => (settings = { ...settings, sensitivity: v })}
       onchange={(v) => commit({ sensitivity: v })}
     />
@@ -225,7 +226,7 @@
       value={settings.centerSpring}
       min={0}
       max={100}
-      label="Centering spring strength"
+      label={t("Centering spring strength")}
       oninput={(v) => (settings = { ...settings, centerSpring: v })}
       onchange={(v) => commit({ centerSpring: v })}
     />
@@ -236,12 +237,12 @@
         checked={settings.centerSpringInFfbGames}
         onchange={(e) => commit({ centerSpringInFfbGames: e.currentTarget.checked })}
       />
-      <span>Centering spring in force feedback games</span>
+      <span>{t("Centering spring in force feedback games")}</span>
     </label>
 
     <div class="trueforce">
-      <div class="tf-logo" aria-label="TRUEFORCE">TRUE<span>FORCE</span></div>
-      <p class="tf-copy">TRUEFORCE utilizes the actual physics engine in supported games</p>
+      <div class="tf-logo" aria-label={t("TRUEFORCE")}>{t("TRUE")}<span>{t("FORCE")}</span></div>
+      <p class="tf-copy">{t("TRUEFORCE utilizes the actual physics engine in supported games")}</p>
     </div>
 
     <label class="check">
@@ -250,14 +251,14 @@
         checked={settings.trueforceGameControl}
         onchange={(e) => commit({ trueforceGameControl: e.currentTarget.checked })}
       />
-      <span>Apply settings from game</span>
+      <span>{t("Apply settings from game")}</span>
     </label>
 
     <Slider
       value={settings.ffbGain}
       min={0}
       max={100}
-      label="Torque"
+      label={t("Torque")}
       oninput={(v) => (settings = { ...settings, ffbGain: v })}
       onchange={(v) => commit({ ffbGain: v })}
     />
@@ -266,42 +267,34 @@
       value={settings.trueforceAudio}
       min={0}
       max={100}
-      label="Audio effects (profile only)"
+      label={t("Audio effects (profile only)")}
       oninput={(v) => (settings = { ...settings, trueforceAudio: v })}
       onchange={(v) => commit({ trueforceAudio: v })}
     />
     <p class="hint">
-      Torque is the force-feedback strength of OpenGHub's wheel driver. TrueForce itself is
-      streamed by the game straight to the wheel and works under Proton. On Windows the Audio
-      effects gain is applied by Logitech's TrueForce service, not by the wheel, so here it is
-      only stored with the profile — set the TrueForce gain in the game's own options. Proton
-      games need <code>PROTON_DISABLE_HIDRAW=0x046d/0xc266</code> to see this driver's wheel
-      next to the raw one — see the README.
+      {t("Torque is the force-feedback strength of OpenGHub's wheel driver. TrueForce itself is streamed by the game straight to the wheel and works under Proton. On Windows the Audio effects gain is applied by Logitech's TrueForce service, not by the wheel, so here it is only stored with the profile — set the TrueForce gain in the game's own options. Proton games need")} <code>PROTON_DISABLE_HIDRAW=0x046d/0xc266</code> {t("to see this driver's wheel next to the raw one — see the README.")}
     </p>
 
-    <button class="wide" onclick={restoreDefaults} disabled={busy}>Restore default settings</button>
+    <button class="wide" onclick={restoreDefaults} disabled={busy}>{t("Restore default settings")}</button>
 
     <div class="leds-block">
-      <span class="block-label">Games without wheel support</span>
+      <span class="block-label">{t("Games without wheel support")}</span>
       <label class="check">
         <input
           type="checkbox"
           checked={settings.gamepadMode ?? false}
           onchange={(e) => commit({ gamepadMode: e.currentTarget.checked })}
         />
-        <span>Gamepad mode</span>
+        <span>{t("Gamepad mode")}</span>
       </label>
       <p class="hint">
-        Adds a virtual Xbox 360 controller next to the wheel: steering on the left stick, accelerator
-        and brake on the triggers, ✕ ○ □ △ as A B X Y, paddles (or L2 / R2) as the bumpers,
-        Share / Options / PS as Back / Start / Guide, D-pad as D-pad. For games that only take a
-        controller — Rocket League, for instance. Needs the force-feedback driver on.
+        {t("Adds a virtual Xbox 360 controller next to the wheel: steering on the left stick, accelerator and brake on the triggers, ✕ ○ □ △ as A B X Y, paddles (or L2 / R2) as the bumpers, Share / Options / PS as Back / Start / Guide, D-pad as D-pad. For games that only take a controller — Rocket League, for instance. Needs the force-feedback driver on.")}
       </p>
     </div>
 
     {#if info?.rpmLeds}
       <div class="leds-block">
-        <span class="block-label">RPM LEDs</span>
+        <span class="block-label">{t("RPM LEDs")}</span>
         <Segmented
           value={ledMode}
           options={[
@@ -316,7 +309,7 @@
             value={ledSensitivity}
             min={0}
             max={100}
-            label="Sensitivity"
+            label={t("Sensitivity")}
             suffix="%"
             onchange={(v) => setLedMode("audio", v)}
           />
@@ -325,11 +318,11 @@
           {#if ledStatus?.error}
             {ledStatus.error}
           {:else if ledMode === "audio"}
-            The LEDs follow what is playing on the default output, like a VU meter.
+            {t("The LEDs follow what is playing on the default output, like a VU meter.")}
           {:else if ledMode === "screen"}
-            The LEDs follow how bright the screen is; your desktop asks once which screen to share.
+            {t("The LEDs follow how bright the screen is; your desktop asks once which screen to share.")}
           {:else}
-            Games drive the LEDs as an RPM indicator.
+            {t("Games drive the LEDs as an RPM indicator.")}
           {/if}
         </p>
       </div>
@@ -339,7 +332,7 @@
   {#snippet stageAside()}
     {#if info?.rpmLeds}
       <button class="leds" onclick={testLeds} disabled={testingLeds}>
-        {testingLeds ? "Testing…" : "Test RPM LEDs"}
+        {t(testingLeds ? "Testing…" : "Test RPM LEDs")}
       </button>
     {/if}
   {/snippet}
@@ -365,7 +358,7 @@
           {/each}
         </g>
         <text x="0" y="-52" class="range-value">{settings.rangeDeg}</text>
-        <text x="0" y="-38" class="range-label">OPERATING RANGE</text>
+        <text x="0" y="-38" class="range-label">{t("OPERATING RANGE")}</text>
       </svg>
 
       <div class="wheel-art">
@@ -381,16 +374,16 @@
         </div>
       </div>
 
-      <div class="shifter" aria-label="Shifter" title="Driving Force Shifter">
+      <div class="shifter" aria-label={t("Shifter")} title={t("Driving Force Shifter")}>
         <span class="gear" class:neutral={gear === null}>{gear === null ? "N" : gear === 0 ? "R" : gear}</span>
-        <span>Shifter</span>
+        <span>{t("Shifter")}</span>
       </div>
 
-      <div class="pedals" aria-label="Pedals">
+      <div class="pedals" aria-label={t("Pedals")}>
         {#each [["Clutch", live.clutch], ["Brake", live.brake], ["Accelerator", live.accelerator]] as [name, v] (name)}
           <div class="pedal">
             <div class="bar"><div class="fill" style="height: {(v as number) * 100}%"></div></div>
-            <span>{name}</span>
+            <span>{t(name as string)}</span>
           </div>
         {/each}
       </div>

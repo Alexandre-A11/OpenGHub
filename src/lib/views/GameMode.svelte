@@ -4,6 +4,7 @@
    * Windows and Menu keys are always part of it; click keys to add or remove
    * more. The list is per profile, like every other device setting.
    */
+  import { t } from "$lib/i18n.svelte";
   import ProfileLock from "$lib/components/ProfileLock.svelte";
   import { configStore } from "$lib/stores/config.svelte";
   import { ui } from "$lib/stores/ui.svelte";
@@ -61,19 +62,18 @@
   }
 </script>
 
-<DeviceWorkspace title="GAME MODE">
+<DeviceWorkspace title={t("GAME MODE")}>
   {#snippet panel()}
     <ProfileLock deviceId={device.id} feature="gamemode" />
     <div class="row">
-      <span class="label">Game Mode</span>
+      <span class="label">{t("Game Mode")}</span>
       <Toggle checked={on} onchange={toggle} />
     </div>
     <p class="hint">
-      Disables the keys shown in white so they cannot be hit by accident. The Windows and Menu keys are always
-      included. Click a key, or drag over several, to add or remove it.
+      {t("Disables the keys shown in white so they cannot be hit by accident. The Windows and Menu keys are always included. Click a key, or drag over several, to add or remove it.")}
     </p>
-    <p class="hint">Keys come back on when Game Mode is switched off or OpenGHub quits.</p>
-    <button class="wide" onclick={() => save(FIXED)}>Restore default settings</button>
+    <p class="hint">{t("Keys come back on when Game Mode is switched off or OpenGHub quits.")}</p>
+    <button class="wide" onclick={() => save(FIXED)}>{t("Restore default settings")}</button>
   {/snippet}
 
   {#snippet stage()}
@@ -88,7 +88,7 @@
         />
       </div>
     {:else}
-      <p class="hint">No key map for this keyboard yet.</p>
+      <p class="hint">{t("No key map for this keyboard yet.")}</p>
     {/if}
   {/snippet}
 </DeviceWorkspace>

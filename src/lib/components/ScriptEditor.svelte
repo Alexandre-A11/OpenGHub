@@ -4,6 +4,7 @@
    * "Save & Run" stores the script and restarts it when the profile is active;
    * the console tails `OutputLogMessage` and errors while the window is open.
    */
+  import { t } from "$lib/i18n.svelte";
   import * as api from "$lib/api";
   import Icon from "$lib/components/Icon.svelte";
   import { ui } from "$lib/stores/ui.svelte";
@@ -112,7 +113,7 @@ end
   async function importFile() {
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
-      const picked = await open({ title: "Import Lua script", multiple: false, filters: [{ name: "Lua", extensions: ["lua"] }] });
+      const picked = await open({ title: t("Import Lua script"), multiple: false, filters: [{ name: "Lua", extensions: ["lua"] }] });
       const path = typeof picked === "string" ? picked : null;
       if (!path) return;
       source = await api.readTextFile(path);
@@ -125,7 +126,7 @@ end
     try {
       const { save: saveDialog } = await import("@tauri-apps/plugin-dialog");
       const picked = await saveDialog({
-        title: "Export Lua script",
+        title: t("Export Lua script"),
         defaultPath: `${profile.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.lua`,
         filters: [{ name: "Lua", extensions: ["lua"] }],
       });
@@ -155,23 +156,23 @@ end
 </script>
 
 <div class="scrim" role="presentation">
-  <div class="window" role="dialog" aria-modal="true" aria-label="Script editor">
+  <div class="window" role="dialog" aria-modal="true" aria-label={t("Script editor")}>
     <header class="bar">
       <div class="title">
-        <span class="eyebrow">Active Lua script</span>
+        <span class="eyebrow">{t("Active Lua script")}</span>
         <strong>{profile.id === "default" ? "Desktop" : profile.name}</strong>
         <span class="status" class:on={running}>
-          <i></i>{running ? "Running" : active ? "Stopped" : "Profile not active"}
+          <i></i>{t(running ? "Running" : active ? "Stopped" : "Profile not active")}
         </span>
       </div>
-      <nav class="menu" aria-label="Script">
-        <button onclick={() => save(true)} disabled={busy}><Icon name="play" size={14} />Save & Run</button>
-        <button onclick={() => save(false)} disabled={busy || !dirty}>Save</button>
-        <button onclick={importFile} disabled={busy}>Import…</button>
-        <button onclick={exportFile} disabled={busy}>Export…</button>
-        <button onclick={stop} disabled={busy || !saved} title="Removes the script from the profile">Stop</button>
+      <nav class="menu" aria-label={t("Script")}>
+        <button onclick={() => save(true)} disabled={busy}><Icon name="play" size={14} />{t("Save & Run")}</button>
+        <button onclick={() => save(false)} disabled={busy || !dirty}>{t("Save")}</button>
+        <button onclick={importFile} disabled={busy}>{t("Import…")}</button>
+        <button onclick={exportFile} disabled={busy}>{t("Export…")}</button>
+        <button onclick={stop} disabled={busy || !saved} title={t("Removes the script from the profile")}>{t("Stop")}</button>
       </nav>
-      <button class="close" aria-label="Close" onclick={onclose}><Icon name="close" size={18} /></button>
+      <button class="close" aria-label={t("Close")} onclick={onclose}><Icon name="close" size={18} /></button>
     </header>
 
     <div class="editor">
@@ -191,17 +192,17 @@ end
 
     <section class="console">
       <header>
-        <span>Console</span>
+        <span>{t("Console")}</span>
         {#if onboardDevices.length}
-          <span class="note" title="Turn off on-board memory mode on the Devices page to script these buttons">
+          <span class="note" title={t("Turn off on-board memory mode on the Devices page to script these buttons")}>
             <Icon name="onboard" size={13} />
-            {onboardDevices.join(", ")} in on-board memory mode — buttons are not forwarded to scripts
+            {onboardDevices.join(", ")} {t("in on-board memory mode — buttons are not forwarded to scripts")}
           </span>
         {/if}
-        <button onclick={clearConsole}>Clear</button>
+        <button onclick={clearConsole}>{t("Clear")}</button>
       </header>
       <pre bind:this={consoleEl}>{#each log as line, i (i)}{line}
-{:else}<span class="hint">OutputLogMessage() output and script errors appear here.</span>{/each}</pre>
+{:else}<span class="hint">{t("OutputLogMessage() output and script errors appear here.")}</span>{/each}</pre>
     </section>
   </div>
 </div>

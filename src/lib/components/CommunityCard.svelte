@@ -4,6 +4,7 @@
    * name, the device it targets, the title, a two-line description and a
    * stats row. Clicking opens the profile's detail page.
    */
+  import { t } from "$lib/i18n.svelte";
   import { goto } from "$app/navigation";
   import { avatarColor, initial, kindOf } from "$lib/community";
   import { kindIcon } from "$lib/device-ui";
@@ -53,12 +54,12 @@
       <span>{entry.device.displayName || entry.device.modelId}</span>
     </div>
     <h3>{entry.name}</h3>
-    <p>{entry.description || "No description."}</p>
+    <p>{entry.description || t("No description.")}</p>
     <div class="stats">
-      {#if entry.dpiStages.length}<span title="DPI stages"><Icon name="dpi" size={13} /> {entry.dpiStages.length}</span>{/if}
-      {#if entry.hasLighting}<span title="Lighting"><Icon name="lightsync" size={13} /></span>{/if}
-      {#if entry.assignmentCount}<span title="Bindings"><Icon name="assignments" size={13} /> {entry.assignmentCount}</span>{/if}
-      {#if entry.macroCount}<span title="Macros"><Icon name="macro" size={13} /> {entry.macroCount}</span>{/if}
+      {#if entry.dpiStages.length}<span title={t("DPI stages")}><Icon name="dpi" size={13} /> {entry.dpiStages.length}</span>{/if}
+      {#if entry.hasLighting}<span title={t("Lighting")}><Icon name="lightsync" size={13} /></span>{/if}
+      {#if entry.assignmentCount}<span title={t("Bindings")}><Icon name="assignments" size={13} /> {entry.assignmentCount}</span>{/if}
+      {#if entry.macroCount}<span title={t("Macros")}><Icon name="macro" size={13} /> {entry.macroCount}</span>{/if}
     </div>
   </div>
 </div>

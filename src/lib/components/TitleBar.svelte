@@ -3,6 +3,7 @@
    * Custom window chrome. The native decorations are off (`tauri.conf.json`), so
    * the drag region and the three window buttons live here.
    */
+  import { t } from "$lib/i18n.svelte";
   import * as api from "$lib/api";
   import Icon from "./Icon.svelte";
 
@@ -20,13 +21,13 @@
   </div>
 
   <div class="controls">
-    <button class="ctrl" onclick={() => api.windowMinimize()} aria-label="Minimise">
+    <button class="ctrl" onclick={() => api.windowMinimize()} aria-label={t("Minimise")}>
       <Icon name="minimize" size={14} strokeWidth={5} />
     </button>
-    <button class="ctrl" onclick={toggleMaximize} aria-label={maximized ? "Restore" : "Maximise"}>
+    <button class="ctrl" onclick={toggleMaximize} aria-label={t(maximized ? "Restore" : "Maximise")}>
       <Icon name={maximized ? "restore" : "maximize"} size={12} strokeWidth={5} />
     </button>
-    <button class="ctrl close" onclick={() => api.windowClose()} aria-label="Close">
+    <button class="ctrl close" onclick={() => api.windowClose()} aria-label={t("Close")}>
       <Icon name="close" size={14} strokeWidth={5} />
     </button>
   </div>
