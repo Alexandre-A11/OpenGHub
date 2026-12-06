@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * A JBL Quantum headset: noise control, spatial sound, sidetone and lights,
-   * plus what the headset reports (battery, microphone, game/chat dial). The
+   * A JBL Quantum headset, split over the rail like the other devices: the
+   * controls (noise, spatial sound, sidetone), the lighting, the equalizer,
+   * and what the headset reports (battery, microphone, game/chat dial). The
    * settings live on the headset; every change is read back, so the page
    * shows what the headset took, not what was asked. The device list is
    * re-read every few seconds, which keeps this page in step with the
@@ -12,6 +13,7 @@
   import ColorPicker, { hexToRgb, rgbToHex } from "$lib/components/ColorPicker.svelte";
   import DeviceArt from "$lib/components/DeviceArt.svelte";
   import DeviceWorkspace from "$lib/components/DeviceWorkspace.svelte";
+  import EqCurve from "$lib/components/EqCurve.svelte";
   import Segmented from "$lib/components/Segmented.svelte";
   import Slider from "$lib/components/Slider.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
@@ -30,10 +32,20 @@
     JblZone,
   } from "$lib/types";
 
+  type Section = "headset" | "lighting" | "equalizer" | "settings";
   interface Props {
     device: Device;
+    /** Which rail section to show; the headset's pages share their state. */
+    section?: Section;
   }
-  let { device }: Props = $props();
+  let { device, section = "headset" }: Props = $props();
+
+  const titles: Record<Section, string> = {
+    headset: "HEADSET",
+    lighting: "LIGHTING",
+    equalizer: "EQUALIZER",
+    settings: "SETTINGS",
+  };
 
   let status = $state<JblStatus | null>(null);
   let busy = $state(false);
@@ -193,6 +205,38 @@
     return () => clearTimeout(eqTimer);
   });
 
+  // The stage's picture of the lights. The headset renders its effects itself,
+  // so on the lighting page this only gives their character: steady, breathing,
+  // or stepping through the chosen colours at the chosen speed.
+  let clock = $state(0);
+  $effect(() => {
+    if (section !== "lighting" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = requestAnimationFrame(function tick(ms) {
+      clock = ms / 1000;
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  const shown = $derived(lighting ? (section === "lighting" ? lighting[zone] : lighting.ring) : null);
+  const lit = $derived(online && !!status?.lights && !!shown);
+  const glowColour = $derived.by(() => {
+    if (!lit || !shown) return null;
+    const cols = shown.colours;
+    if (section !== "lighting" || shown.effect === 1 || cols.length === 1) return rgbToHex(...cols[0]);
+    const rate = 0.2 + (shown.speed / 100) * 1.2;
+    return rgbToHex(...cols[Math.floor(clock * rate) % cols.length]);
+  });
+  const glowLevel = $derived.by(() => {
+    if (!shown) return 100;
+    if (shown.effect === 1) return shown.brightness;
+    if (section === "lighting" && shown.effect === 0) {
+      const rate = 0.2 + (shown.speed / 100) * 1.2;
+      return Math.round(50 - 50 * Math.cos(clock * rate * 2 * Math.PI));
+    }
+    return 100;
+  });
+
   function take(next: JblStatus) {
     status = next;
     if (next.sidetone != null) sidetone = next.sidetone;
@@ -217,13 +261,13 @@
   }
 </script>
 
-<DeviceWorkspace title={t("HEADSET")}>
+<DeviceWorkspace title={t(titles[section])} >
   {#snippet panel()}
     {#if !status}
       <p class="hint">{t("Reading the headset…")}</p>
-    {:else if !online}
+    {:else if !online && section !== "equalizer"}
       <p class="hint">{t("The headset is off or out of range. Switch it on; this page fills in by itself.")}</p>
-    {:else}
+    {:else if section === "headset"}
       <div class="group">
         <span class="label">{t("Noise control")}</span>
         {#if status.anc}
@@ -246,17 +290,19 @@
       </div>
 
       {#if status.sidetone != null}
-        <Slider
-          label={t("Sidetone: {level}", { level: t(sidetoneNames[sidetone]) })}
-          min={0}
-          max={3}
-          bind:value={sidetone}
-          disabled={busy}
-          onchange={(v) => send({ sidetone: v })}
-        />
-        <p class="hint">{t("How much of your own voice you hear while talking.")}</p>
+        <div class="group">
+          <Slider
+            label={t("Sidetone: {level}", { level: t(sidetoneNames[sidetone]) })}
+            min={0}
+            max={3}
+            bind:value={sidetone}
+            disabled={busy}
+            onchange={(v) => send({ sidetone: v })}
+          />
+          <p class="hint">{t("How much of your own voice you hear while talking.")}</p>
+        </div>
       {/if}
-
+    {:else if section === "lighting"}
       {#if status.lights != null}
         <div class="row">
           <span class="label">{t("Lights")}</span>
@@ -266,23 +312,27 @@
 
       {#if current && lightingInfo}
         <div class="group">
+          <span class="label">{t("Zone")}</span>
           <Segmented value={zone} options={zoneOptions} onselect={pickZone} />
-          <label class="field">
-            <span class="sub">{t("Effect")}</span>
-            <select value={current.effect} onchange={(e) => pickEffect(Number(e.currentTarget.value))}>
-              {#each effects as fx (fx.id)}
-                <option value={fx.id}>{t(fx.name)}</option>
-              {/each}
-            </select>
-          </label>
+        </div>
+        <label class="field">
+          <span class="label">{t("Effect")}</span>
+          <select value={current.effect} onchange={(e) => pickEffect(Number(e.currentTarget.value))}>
+            {#each effects as fx (fx.id)}
+              <option value={fx.id}>{t(fx.name)}</option>
+            {/each}
+          </select>
+        </label>
 
+        <div class="group">
+          <span class="label">{t("Colours")}</span>
           <div class="swatches">
             {#each current.colours as [r, g, b], i (i)}
               <button
                 class="swatch"
                 class:active={i === selected}
                 style:background={rgbToHex(r, g, b)}
-                aria-label="Colour {i + 1}"
+                aria-label={t("Colour {n}", { n: i + 1 })}
                 onclick={() => (selected = i)}
               ></button>
             {/each}
@@ -297,111 +347,121 @@
             value={rgbToHex(...(current.colours[selected] ?? current.colours[0]))}
             onchange={pickColour}
           />
-
-          {#if solid}
-            <Slider
-              label={t("Brightness")}
-              min={0}
-              max={100}
-              bind:value={current.brightness}
-              onchange={() => sendLighting(0)}
-            />
-          {:else}
-            <Slider label={t("Speed")} min={25} max={100} bind:value={current.speed} onchange={() => sendLighting(0)} />
-          {/if}
-          <p class="hint">
-            {t("The headset forgets its lighting when switched off; OpenGHub sends it again when it comes back.")}
-          </p>
         </div>
-      {/if}
 
+        {#if solid}
+          <Slider
+            label={t("Brightness")}
+            min={0}
+            max={100}
+            bind:value={current.brightness}
+            onchange={() => sendLighting(0)}
+          />
+        {:else}
+          <Slider label={t("Speed")} min={25} max={100} bind:value={current.speed} onchange={() => sendLighting(0)} />
+        {/if}
+        <p class="hint">
+          {t("The headset forgets its lighting when switched off; OpenGHub sends it again when it comes back.")}
+        </p>
+      {/if}
+    {:else if section === "equalizer"}
       {#if eq && eqInfo}
-        <div class="group">
-          <div class="row">
-            <span class="label">{t("Equalizer")}</span>
-            <Toggle
-              checked={eq.enabled}
-              disabled={eqBusy}
-              onchange={(on: boolean) => {
-                if (eq) eq.enabled = on;
-                sendEqualizer(0);
-              }}
-            />
-          </div>
-          {#if eq.enabled}
-            <label class="field">
-              <span class="sub">{t("Preset")}</span>
-              <select value={eq.preset} onchange={(e) => pickPreset(e.currentTarget.value)}>
-                {#if eq.preset === "custom"}
-                  <option value="custom">{t("Custom")}</option>
-                {/if}
-                <optgroup label={t("Games and films")}>
-                  {#each eqInfo.presets.filter((p) => p.group !== "music") as p (p.id)}
-                    <option value={p.id}>{p.name}</option>
-                  {/each}
-                </optgroup>
-                <optgroup label={t("Music")}>
-                  {#each eqInfo.presets.filter((p) => p.group === "music") as p (p.id)}
-                    <option value={p.id}>{p.name}</option>
-                  {/each}
-                </optgroup>
-              </select>
-            </label>
-            {#each eqInfo.bands as hz, i (hz)}
-              <Slider
-                label={bandLabel(hz)}
-                min={-eqInfo.maxGain}
-                max={eqInfo.maxGain}
-                step={0.5}
-                suffix=" dB"
-                bind:value={eq.gains[i]}
-                oninput={moveBand}
-              />
-            {/each}
-            <p class="hint">
-              {t("Done on this PC: sound sent to the “")}{device.name} {t("(EQ)” output is equalized on its way to the headset. If the headset was your default output, the EQ output takes its place while the equalizer is on.")}
-            </p>
-          {:else}
-            <p class="hint">{t("Adds a “")}{device.name} {t("(EQ)” output that equalizes the sound on its way to the headset.")}</p>
-          {/if}
+        <div class="row">
+          <span class="label">{t("Equalizer")}</span>
+          <Toggle
+            checked={eq.enabled}
+            disabled={eqBusy}
+            onchange={(on: boolean) => {
+              if (eq) eq.enabled = on;
+              sendEqualizer(0);
+            }}
+          />
         </div>
+        <label class="field">
+          <span class="label">{t("Preset")}</span>
+          <select value={eq.preset} disabled={!eq.enabled} onchange={(e) => pickPreset(e.currentTarget.value)}>
+            {#if eq.preset === "custom"}
+              <option value="custom">{t("Custom")}</option>
+            {/if}
+            <optgroup label={t("Games and films")}>
+              {#each eqInfo.presets.filter((p) => p.group !== "music") as p (p.id)}
+                <option value={p.id}>{p.name}</option>
+              {/each}
+            </optgroup>
+            <optgroup label={t("Music")}>
+              {#each eqInfo.presets.filter((p) => p.group === "music") as p (p.id)}
+                <option value={p.id}>{p.name}</option>
+              {/each}
+            </optgroup>
+          </select>
+        </label>
+        <p class="hint">{t("Drag the points on the curve, or focus one and use the arrow keys.")}</p>
+        {#if eq.enabled}
+          <p class="hint">
+            {t("Done on this PC: sound sent to the “")}{device.name} {t("(EQ)” output is equalized on its way to the headset. If the headset was your default output, the EQ output takes its place while the equalizer is on.")}
+          </p>
+        {:else}
+          <p class="hint">{t("Adds a “")}{device.name} {t("(EQ)” output that equalizes the sound on its way to the headset.")}</p>
+        {/if}
+      {:else}
+        <p class="hint">{t("Reading the equalizer…")}</p>
       {/if}
+    {:else}
+      <dl class="facts">
+        <div><dt>{t("Connection")}</dt><dd>{t(online ? "Dongle" : "Headset off")}</dd></div>
+        {#if status.battery != null}
+          <div><dt>{t("Battery")}</dt><dd>{status.battery}%</dd></div>
+        {/if}
+        {#if status.micActive != null}
+          <div><dt>{t("Microphone")}</dt><dd>{t(status.micActive ? "On" : "Muted or raised")}</dd></div>
+        {/if}
+        {#if gameShare != null}
+          <div class="dial">
+            <dt>{t("Game / chat")}</dt>
+            <dd>
+              <span class="end">{t("Chat")}</span>
+              <span class="bar"><span class="fill" style:width="{gameShare}%"></span></span>
+              <span class="end">{t("Game")}</span>
+            </dd>
+          </div>
+        {/if}
+        {#if status.firmware.length}
+          <div><dt>{t("Firmware")}</dt><dd>{status.firmware.join(" · ")}</dd></div>
+        {/if}
+      </dl>
+      <p class="hint">{t("The dial and the microphone follow the headset's own controls.")}</p>
     {/if}
   {/snippet}
 
   {#snippet stage()}
-    <div class="stage">
-      <div class="art"><DeviceArt
-          kind="headset"
-          glow={online && status?.lights && lighting ? rgbToHex(...lighting.ring.colours[0]) : null}
-        /></div>
-      <p class="name">{device.name}</p>
-      {#if status && online}
-        <dl class="facts">
+    {#if section === "equalizer" && eq && eqInfo}
+      <div class="eq-stage">
+        <EqCurve
+          bands={eqInfo.bands}
+          bind:gains={eq.gains}
+          max={eqInfo.maxGain}
+          disabled={!eq.enabled || eqBusy}
+          oninput={moveBand}
+        />
+        {#if !eq.enabled}
+          <p class="hint">{t("Switch the equalizer on to shape the sound.")}</p>
+        {/if}
+      </div>
+    {:else}
+      <div class="stage">
+        <div class="art">
+          <DeviceArt kind="headset" glow={glowColour} brightness={glowLevel} />
+        </div>
+        <p class="name">{device.name}</p>
+        {#if status && online}
           {#if status.battery != null}
-            <div><dt>{t("Battery")}</dt><dd>{status.battery}%</dd></div>
+            <p class="battery">{t("Battery")} · {status.battery}%</p>
           {/if}
-          {#if status.micActive != null}
-            <div><dt>{t("Microphone")}</dt><dd>{t(status.micActive ? "On" : "Muted or raised")}</dd></div>
-          {/if}
-          {#if gameShare != null}
-            <div class="dial">
-              <dt>{t("Game / chat")}</dt>
-              <dd>
-                <span class="end">{t("Chat")}</span>
-                <span class="bar"><span class="fill" style:width="{gameShare}%"></span></span>
-                <span class="end">{t("Game")}</span>
-              </dd>
-            </div>
-          {/if}
-          {#if status.firmware.length}
-            <div><dt>{t("Firmware")}</dt><dd>{status.firmware.join(" · ")}</dd></div>
-          {/if}
-        </dl>
-      {:else if status}
-        <p class="hint">{t("Headset off")}</p>
-      {/if}
-    </div>
+        {:else if status}
+          <p class="hint">{t("Headset off")}</p>
+        {/if}
+      </div>
+    {/if}
   {/snippet}
 </DeviceWorkspace>
 
@@ -418,10 +478,6 @@
     gap: 6px;
   }
 
-  .sub {
-    font-size: 12px;
-    color: var(--text-dimmer);
-  }
 
   select {
     height: 34px;
@@ -475,6 +531,25 @@
     color: var(--text-dimmer);
   }
 
+  /* A segmented control keeps its own width rather than the panel's. */
+  .group :global(.segmented) {
+    align-self: flex-start;
+  }
+
+  .eq-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .battery {
+    font-size: 13px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
   .stage {
     display: flex;
     flex-direction: column;
@@ -498,7 +573,7 @@
   .facts {
     display: grid;
     gap: 8px;
-    min-width: min(80%, 420px);
+    width: 100%;
     margin: 0;
   }
 
@@ -531,7 +606,7 @@
 
   .bar {
     position: relative;
-    width: 140px;
+    width: 80px;
     height: 6px;
     border-radius: 3px;
     background: var(--line-strong);
