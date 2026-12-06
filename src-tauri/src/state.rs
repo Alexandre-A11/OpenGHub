@@ -58,6 +58,10 @@ pub struct Capabilities {
     /// A JBL Quantum headset driven through its dongle (`jbl.rs`).
     #[serde(default)]
     pub jbl: bool,
+    /// An AULA keyboard seen through its 2.4 GHz receiver: read-only
+    /// (`aula_rx.rs`); its settings need the cable.
+    #[serde(default)]
+    pub aula_receiver: bool,
 }
 
 /// Static facts about a wheel, for the Steering Wheel page.
@@ -249,6 +253,10 @@ struct Inner {
     aula: HashMap<String, AulaHandle>,
     /// JBL headset dongles, also outside HID++.
     jbl: HashMap<String, JblHandle>,
+    /// AULA 2.4 GHz receivers, read-only.
+    aula_rx: HashMap<String, crate::aula_rx::RxHandle>,
+    /// A receiver whose keyboard did not answer (asleep): scan again.
+    aula_rx_waiting: bool,
     /// Software-mode assignment plans per device, plus the `0x8110` feature
     /// index for the mice that report through the spy.
     plans: HashMap<String, Plan>,
@@ -302,6 +310,8 @@ impl DeviceManager {
                 wheels: HashMap::new(),
                 aula: HashMap::new(),
                 jbl: HashMap::new(),
+                aula_rx: HashMap::new(),
+                aula_rx_waiting: false,
                 plans: HashMap::new(),
                 spy_index: HashMap::new(),
                 onboard_written: HashMap::new(),
@@ -372,7 +382,7 @@ impl DeviceManager {
     /// switched off, out of range).
     pub fn needs_rescan(&self) -> bool {
         let inner = self.inner.lock();
-        inner.auto_demo || inner.snapshots.values().any(|s| !s.demo && !s.online)
+        inner.auto_demo || inner.aula_rx_waiting || inner.snapshots.values().any(|s| !s.demo && !s.online)
     }
 
     /// Devices whose receiver reported that they re-linked (woke up) since the
@@ -1141,6 +1151,25 @@ impl DeviceManager {
         poll
     }
 
+    /// Takes in battery messages from AULA keyboards on their receiver;
+    /// true when one changed.
+    pub fn poll_aula_rx(&self) -> bool {
+        let mut inner = self.inner.lock();
+        let readings: Vec<(String, crate::aula_rx::Battery)> =
+            inner.aula_rx.iter().filter_map(|(id, h)| h.poll_battery().map(|b| (id.clone(), b))).collect();
+        let mut changed = false;
+        for (id, b) in readings {
+            if let Some(s) = inner.snapshots.get_mut(&id) {
+                let next = rx_battery(b);
+                if s.battery.as_ref().map(|c| (c.percentage, c.status)) != Some((next.percentage, next.status)) {
+                    s.battery = Some(next);
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
     /// The lighting a JBL headset shows, if the app sent it since the headset
     /// was switched on.
     pub fn jbl_sent_lighting(&self, id: &str) -> Option<jbl::Lighting> {
@@ -1477,8 +1506,12 @@ impl Inner {
         let endpoints = hidpp::enumerate(api);
         let aula_paths = aula::enumerate(api);
         let jbl_paths = jbl::enumerate(api);
-        let found_endpoints =
-            !endpoints.is_empty() || !wheel::enumerate(api).is_empty() || !aula_paths.is_empty() || !jbl_paths.is_empty();
+        let rx_paths = crate::aula_rx::enumerate(api);
+        let found_endpoints = !endpoints.is_empty()
+            || !wheel::enumerate(api).is_empty()
+            || !aula_paths.is_empty()
+            || !jbl_paths.is_empty()
+            || !rx_paths.is_empty();
         // Names of devices we could see but not open, so the UI can name them.
         let mut unopenable: Vec<String> = Vec::new();
         let mut seen: Vec<String> = Vec::new();
@@ -1652,6 +1685,69 @@ impl Inner {
             seen.push(id);
         }
 
+        // AULA keyboards over their 2.4 GHz receiver: read-only. The receiver
+        // id is used by other keyboards too, so only one that reports the
+        // F75's model byte is taken; one asleep is picked up on a later scan.
+        self.aula_rx_waiting = false;
+        for (n, path) in rx_paths.iter().enumerate() {
+            use crate::aula_rx;
+            let id = if n == 0 { format!("{:04x}:{:04x}:aula", aula_rx::VID, aula_rx::PID) } else { format!("{:04x}:{:04x}:aula{n}", aula_rx::VID, aula_rx::PID) };
+            let reuse = self.aula_rx.get(&id).is_some_and(|h| h.path == *path);
+            if !reuse {
+                self.aula_rx.remove(&id);
+                match aula_rx::RxHandle::open(api, path) {
+                    Ok(h) => match h.model() {
+                        Ok(aula::MODEL_F75) => {
+                            log::info!("AULA F75 over its 2.4 GHz receiver on {path} (read-only)");
+                            self.aula_rx.insert(id.clone(), h);
+                        }
+                        Ok(other) => {
+                            log::info!("2.4 GHz receiver with model byte {other:#04x} on {path}: not an F75, left alone");
+                            continue;
+                        }
+                        Err(e) => {
+                            log::debug!("2.4 GHz receiver on {path}: {e}");
+                            self.aula_rx_waiting = true;
+                            continue;
+                        }
+                    },
+                    Err(err) => {
+                        log::debug!("cannot open 2.4 GHz receiver {path}: {err}");
+                        if !unopenable.iter().any(|l| l == "AULA F75") {
+                            unopenable.push("AULA F75".into());
+                        }
+                        continue;
+                    }
+                }
+            }
+            let battery = self.aula_rx.get(&id).and_then(|h| h.poll_battery());
+            let mut snapshot = self.snapshots.remove(&id).unwrap_or_else(|| {
+                let mut s = DeviceSnapshot::placeholder(
+                    &DeviceAddress {
+                        path: path.clone(),
+                        vendor_id: aula_rx::VID,
+                        product_id: aula_rx::PID,
+                        device_index: hidpp::DEVICE_INDEX_WIRED,
+                        port: None,
+                    },
+                    "AULA F75".into(),
+                    DeviceKind::Keyboard,
+                );
+                s.capabilities.aula_receiver = true;
+                s.capabilities.lighting = false;
+                s.protocol_version = "aula".into();
+                s
+            });
+            snapshot.id = id.clone();
+            snapshot.online = true;
+            snapshot.connection = Connection::Wireless;
+            if let Some(b) = battery {
+                snapshot.battery = Some(rx_battery(b));
+            }
+            self.snapshots.insert(id.clone(), snapshot);
+            seen.push(id);
+        }
+
         // JBL headsets: the dongle stays plugged in while the headset is off,
         // so the card is shown either way and goes offline with the headset.
         for (n, (path, pid)) in jbl_paths.iter().enumerate() {
@@ -1703,6 +1799,7 @@ impl Inner {
         self.wheels.retain(|id, _| seen.contains(id));
         self.aula.retain(|id, _| seen.contains(id));
         self.jbl.retain(|id, _| seen.contains(id));
+        self.aula_rx.retain(|id, _| seen.contains(id));
         self.plans.retain(|id, _| seen.contains(id));
         self.spy_index.retain(|id, _| seen.contains(id));
         self.gkey_index.retain(|id, _| seen.contains(id));
@@ -1749,7 +1846,7 @@ impl Inner {
     fn with_handle<T>(&mut self, id: &str, f: impl FnOnce(&mut Handle) -> Result<T>) -> Result<T> {
         // Not HID++: say so without marking the keyboard offline, which the
         // NotConnected path below would do.
-        if self.aula.contains_key(id) || self.jbl.contains_key(id) {
+        if self.aula.contains_key(id) || self.jbl.contains_key(id) || self.aula_rx.contains_key(id) {
             return Err(Error::other("this device does not speak HID++"));
         }
         let result = match self.handles.get_mut(id) {
@@ -2124,6 +2221,7 @@ fn probe(handle: &mut Handle, snapshot: &mut DeviceSnapshot, endpoint: &hidpp::E
         m_keys: handle.supports(features::mkeys::ID),
         aula: false,
         jbl: false,
+        aula_receiver: false,
     };
 
     read_dynamic_state(handle, snapshot);
@@ -2171,5 +2269,14 @@ fn read_dynamic_state(handle: &mut Handle, snapshot: &mut DeviceSnapshot) {
     }
     if snapshot.capabilities.lighting {
         snapshot.lighting_zones = features::lighting_zone_count(handle).unwrap_or(1);
+    }
+}
+
+fn rx_battery(b: crate::aula_rx::Battery) -> BatteryState {
+    BatteryState {
+        percentage: b.level,
+        approximate: false,
+        status: if b.charging { features::ChargeStatus::Charging } else { features::ChargeStatus::Discharging },
+        voltage_mv: None,
     }
 }

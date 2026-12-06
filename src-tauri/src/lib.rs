@@ -5,6 +5,7 @@ pub mod apps;
 pub mod artwork;
 pub mod aula;
 pub mod aula_keymap;
+pub mod aula_rx;
 pub mod equalizer;
 pub mod jbl;
 pub mod autostart;
@@ -1059,7 +1060,7 @@ fn spawn_device_watcher(app: tauri::AppHandle) {
                 // Headsets keep their dongle plugged in, so a scan does not
                 // notice one being switched on or off; reading them does.
                 let jbl = manager.poll_jbl();
-                let changed = jbl.changed || changed;
+                let changed = jbl.changed || manager.poll_aula_rx() || changed;
                 if !jbl.switched_on.is_empty() {
                     apply_brand_profiles(&app_for_scan, Some(&jbl.switched_on));
                 }

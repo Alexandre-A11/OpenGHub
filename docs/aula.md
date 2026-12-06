@@ -6,7 +6,8 @@ OpenGHub drives the **AULA F75** over its USB cable. The keyboard is not a HID++
 
 | | Cable (`258a:010c`) | 2.4 GHz receiver (`3554:fa09`) | Bluetooth |
 | --- | --- | --- | --- |
-| Detection, model check | yes | no | no |
+| Detection, model check | yes | yes, read-only | no |
+| Battery | no (charging) | yes, when the keyboard reports it | no |
 | Effect, brightness, speed | yes | no | no |
 | Colour / colour cycle | yes | no | no |
 | Per-key colours | yes | no | no |
@@ -40,6 +41,22 @@ A read sends that header, then fetches the reply as a feature report.
 In the config block, byte 10 is the effect and byte 9 the per-key flag. Effect *e* keeps its brightness (0-9) at `56 + 2e` and `speed << 4 | colour slot` at `57 + 2e`; slot 7 means colour cycle.
 
 **Per key** is effect 21 with byte 9 set to 1 and byte 59 at `0x47` (with only the first two, the board goes dark). An LED's index is its place in the key matrix, column by column: `6 × column + row`, so Esc is 0, `` ` `` 1, Tab 2, and F1 12. The F75 lights 80 of the 126 slots; the knob has no light. The plane layout was confirmed on an F75 by painting Esc red, 1 green and Tab blue.
+
+## Over the 2.4 GHz receiver: read-only
+
+Through its receiver the keyboard shows up as its own card with the battery and a note that settings need the cable; what is set over the cable stays on the keyboard in 2.4 GHz too. The receiver is handled in [`src-tauri/src/aula_rx.rs`](../src-tauri/src/aula_rx.rs), which has no write function:
+
+- The receiver takes 20-byte output reports on report `0x13`, `[13, cmd, chunks, index, length, data[14], checksum]`, the checksum being the sum of bytes 0-18, on interface 1. Replies come back the same way, in chunks.
+- **Identification** is the info request `13 05 01 00 00 … 19`, which the vendor app sends at startup; payload byte 5 is the model, `0xCD`. The receiver id is used by other keyboards, so only one that answers `0xCD` is taken. A sleeping keyboard does not answer; the app asks again on its next scans until it wakes.
+- **Battery** cannot be asked for. The keyboard sends `13 0a …` with data `05 level flags` when something changes (woken up, plugged in), flags bit 4 meaning charging; the app shows the last one. Seen on an F75: `05 64 01`, 100 %, not charging.
+
+**Why nothing is written over the radio:** the radio now and then delivers a chunk twice, and a settings block written back from such a read is what stopped F75s from typing until their firmware was reflashed. The two community sources also disagree on the receiver's commands (OpenAula maps the wired ones onto it, keylux-linux found a different lighting family), and the Fn2 layer has never been seen over it.
+
+Check it without the app:
+
+```sh
+cargo run --example aula_rx    # model byte, then any battery message
+```
 
 ## Key map and macros
 
