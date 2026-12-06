@@ -1,10 +1,8 @@
 <script lang="ts">
   /**
-   * An AULA keyboard on its 2.4 GHz receiver. The app only reads it there:
-   * writing settings over the radio is what bricked these keyboards, so
-   * lighting, keys and macros are changed over the cable. The battery comes
-   * from messages the keyboard sends when it changes (plugged in, woken up);
-   * it cannot be asked for.
+   * An AULA keyboard on its 2.4 GHz receiver: the battery, and how changes
+   * travel over the radio. The battery comes from messages the keyboard sends
+   * when it changes (plugged in, woken up); it cannot be asked for.
    */
   import DeviceWorkspace from "$lib/components/DeviceWorkspace.svelte";
   import Icon from "$lib/components/Icon.svelte";
@@ -31,8 +29,9 @@
     <div class="note">
       <Icon name="info" size={16} />
       <p>
-        Over the 2.4 GHz receiver OpenGHub only reads the keyboard. To change its lighting, keys or macros, connect the
-        USB cable; what you set there stays on the keyboard in 2.4 GHz too.
+        Changes go over the radio in small parts the keyboard confirms one by one, and its settings are read twice and
+        checked again after each change. If a change fails, press a key to wake the keyboard and try again, or connect
+        the USB cable. The Fn2 layer and repairs need the cable.
       </p>
     </div>
   {/snippet}

@@ -19,7 +19,7 @@
 
 {#if device}
   {#key `${device.id}:${tab}`}
-    {#if device.capabilities.aulaReceiver}
+    {#if device.capabilities.aulaReceiver && tab === "settings"}
       <AulaReceiver {device} />
     {:else if device.capabilities.jbl}
       <JblHeadset {device} />

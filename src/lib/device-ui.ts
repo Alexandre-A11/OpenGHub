@@ -112,11 +112,10 @@ export function tabsFor(device: Device): { id: TabId; label: string; icon: IconN
     tabs.push({ id: "lighting", label: "Lighting", icon: "lightsync" });
     tabs.push({ id: "perkey", label: "Per key", icon: "keycap" });
     tabs.push({ id: "assignments", label: "Assignments", icon: "assignments" });
-    return tabs;
-  }
-  if (device.capabilities.aulaReceiver) {
-    // Read-only over the radio: one page saying so, with the battery.
-    tabs.push({ id: "settings", label: "Keyboard", icon: "keyboard" });
+    if (device.capabilities.aulaReceiver) {
+      // Over the radio: the battery, and how changes travel.
+      tabs.push({ id: "settings", label: "2.4 GHz", icon: "wireless" });
+    }
     return tabs;
   }
   if (device.capabilities.jbl) {
