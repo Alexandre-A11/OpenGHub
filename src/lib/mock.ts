@@ -782,6 +782,9 @@ export async function mockInvoke<T>(command: string, args: Record<string, unknow
     case "window_toggle_maximize":
       return false as T;
 
+    case "set_language":
+      return undefined as T;
+
     case "aula_get_lighting":
       return aulaPayload(args.deviceId as string) as T;
 
