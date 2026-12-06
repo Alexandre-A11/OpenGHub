@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * G HUB's header: the G mark, the Devices / Games / Community / Profiles tabs with a
+   * G HUB's header: the app's mark, the Devices / Games / Community / Profiles tabs with a
    * blue underline on the active one, and on the right the profile picker, the
    * settings gear and the account icon.
    */
@@ -26,13 +26,9 @@
 
 <header class="topbar" data-tauri-drag-region>
   <a class="mark" href="/" aria-label={t("OpenGHub Plus home")}>
-    <!-- The OpenGHub logo (static/logo.svg), as designed: black disc, glyph in the text colour. -->
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132.49317 132.49317" width="30" height="30" aria-hidden="true">
-      <g transform="translate(-39.986185,-66.472215)">
-        <circle cx="106.23277" cy="132.7188" r="57.700085" fill="#000" stroke="#000" stroke-width="17.093"/>
-        <path d="m 73.642012,190.55127 c 0,60.92807 44.800048,107.52012 103.936108,107.52012 59.13607,0 103.93612,-46.59205 103.93612,-107.52012 0,-60.92807 -44.80005,-107.520118 -103.93612,-107.520118 -59.13606,0 -103.936108,46.592048 -103.936108,107.520118 z m 17.920019,0 c 0,-49.57872 35.541369,-90.4961 86.016089,-90.4961 50.47473,0 86.0161,40.91738 86.0161,90.4961 0,49.57872 -35.54137,90.4961 -86.0161,90.4961 -50.47472,0 -86.016089,-40.91738 -86.016089,-90.4961 z" transform="matrix(0.3114053,0,0,0.3114053,50.284534,73.978262)" fill="currentColor" stroke="currentColor" stroke-width="50.2677"/>
-        <rect x="103.21607" y="88.835732" width="5.8889441" height="96.64341" fill="#000" stroke="#000" stroke-width="11.9144"/>
-      </g>
+    <!-- The Open Gear Hub mark (static/mark.svg): an open gear in the accent colour, the plus in the text colour. -->
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="-46 -46 92 92" width="28" height="28" aria-hidden="true">
+      <g fill="var(--accent)"><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(0)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(90)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(135)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(180)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(225)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(270)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(315)"/></g><circle r="25" fill="none" stroke="var(--accent)" stroke-width="11" stroke-dasharray="122 35.1" transform="rotate(-8)"/><g fill="currentColor"><rect x="-3.5" y="-12" width="7" height="24" rx="1.8"/><rect x="-12" y="-3.5" width="24" height="7" rx="1.8"/></g>
     </svg>
   </a>
 

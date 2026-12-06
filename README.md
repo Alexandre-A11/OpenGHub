@@ -1,42 +1,51 @@
 <p align="center">
-  <img src="static/logo.svg" width="96" alt="OpenGHub Plus logo">
+  <img src="static/logo.svg" width="104" alt="Open Gear Hub Plus logo: an open gear with a plus at its hub">
 </p>
 
-<h1 align="center">OpenGHub Plus</h1>
+<h1 align="center">Open Gear Hub Plus</h1>
 
 <p align="center">
-  Logitech G HUB for Linux — open source, native, no kernel module.<br>
-  DPI, polling rate, LIGHTSYNC, button assignments, macros, on-board profiles, racing wheels with force feedback, Lua scripting and firmware updates, in the interface you already know.<br>
-  This maintained fork also drives gear from other brands, starting with the <b>AULA F75</b> keyboard and the <b>JBL Quantum 910</b> headset.
+  <b>OpenGHub Plus</b> · one open-source app for your gaming gear on Linux.<br>
+  Mice, keyboards, headsets and racing wheels from several brands, native, no kernel module, every change read back from the device.
 </p>
 
 <p align="center">
   <a href="https://github.com/Alexandre-A11/OpenGHub/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Alexandre-A11/OpenGHub?label=release"></a>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-informational">
+  <img alt="English and Portuguese" src="https://img.shields.io/badge/i18n-en%20%C2%B7%20pt--BR-informational">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/devices.png" width="860" alt="OpenGHub's device list">
+  <img src="docs/screenshots/devices.png" width="860" alt="The device list with a mouse, keyboards and a headset">
 </p>
 
 ---
 
-OpenGHub talks to Logitech peripherals directly over **HID++ 2.0** through `hidraw`, the way G HUB does on Windows — so the things the device itself supports work exactly as they do there, and the things G HUB does in software are done here in userspace. Built with Tauri 2, Svelte 5 and Rust.
+Vendor apps for peripherals rarely run on Linux. Open Gear Hub Plus talks to each device in its own protocol, straight over `hidraw`, so what the device does by itself works as it does on Windows, and what the vendor app does in software (sound-reactive lighting, an equalizer, per-game profiles) is done here in userspace. Built with Tauri 2, Svelte 5 and Rust.
 
-## About this fork
+## Supported gear
 
-OpenGHub Plus is a maintained fork of [OpenGHub](https://github.com/Slyvan25/OpenGHub), created by Slyvan25 and no longer updated. It keeps the same app (binary `openghub`, configuration in `~/.config/openghub`), so switching from the original keeps your profiles. It keeps the app working and widens it to devices from other brands, each through its own protocol module next to the HID++ one.
+| Brand | Devices | What works | Tested on |
+| --- | --- | --- | --- |
+| **Logitech** | Any HID++ 2.0 mouse, keyboard or headset (wired, Bluetooth, LIGHTSPEED, Unifying, Bolt) and the G923 family of wheels | DPI and polling rate, button assignments with G-Shift, macros, on-board memory, zone lighting with screen and audio effects, force feedback with TrueForce, Lua scripts, firmware updates | G502 LIGHTSPEED, G305 LIGHTSPEED, G923 (PS4/PC) |
+| **AULA** | F75 keyboard (`258a:010c`) | 18 lighting effects, per-key colours, lighting that follows the music, key remapping on the standard and Fn layers with text macros, battery over the 2.4 GHz receiver | F75 over cable and receiver |
+| **JBL** | Quantum 910 through its dongle (`0ecb:2088`) | Noise cancelling and TalkThru, spatial sound with head tracking, sidetone, logo and ring lighting, a 10-band equalizer (done by PipeWire), battery, microphone and the game/chat dial | Quantum 910 |
 
-What it adds so far:
+Other Logitech HID++ 2.0 devices should work for the features they expose: the app reads the device's own feature list and adapts. Bluetooth on the AULA and the JBL is not covered yet. If your device misbehaves, open an issue with the output of *Device settings → HID++ features*, or the device's USB id for other brands.
 
-- **DPI that stays put.** The selected stage is sent to the mouse when the app starts, on every profile switch, and again when a wireless mouse wakes from sleep (it reloads its on-board DPI then). Before, the mouse ran at its on-board DPI until the stage was clicked again.
-- **Starts with your session.** An app started at login before the receiver or a sleeping mouse answered used to fall back to demo devices for good. It now keeps looking and picks the hardware up as soon as it answers.
-- **One copy at a time.** Launching it again brings the running window forward instead of adding a second tray icon.
-- **AULA F75 keyboard** — lighting over the cable: the keyboard's 18 effects, brightness, speed, and a colour or colour cycle, stored on the keyboard, per-key colours painted on a drawing of the keyboard, key remapping on the standard and Fn layers with text macros, over the cable or its 2.4 GHz receiver (with the battery shown), and lighting that follows the music over the cable (pulse, spectrum, wave, beat and meter styles). See [docs/aula.md](docs/aula.md).
-- **JBL Quantum 910 headset** — through its dongle: noise cancelling and TalkThru, spatial sound with head tracking, sidetone, and lighting on the logo and ring (7 effects, up to five colours, restored when the headset is switched back on), a 10-band equalizer with presets (done by PipeWire, as JBL's app does it on Windows), plus battery, microphone and the game/chat dial. Every change is read back from the headset. See [docs/jbl.md](docs/jbl.md).
-- **Per-game lighting and equalizer, tray shortcuts** — the AULA and JBL lighting and the headset's equalizer follow the active profile, falling back to Desktop's; the tray menu changes DPI, the keyboard's effect, noise control and the equalizer without opening the window. See [docs/profiles.md](docs/profiles.md#tray-shortcuts).
-- **Portuguese (Brazil)** — the interface follows the system language, or the choice under *Settings → General → Language*.
-- **Release fixes** — the AppImage is repacked without the bundled Wayland libraries again (a newer `appimagetool` had started refusing the build).
+## Highlights
+
+- **One window for all of it.** Each device opens on its own page with a rail of sections (sensitivity, assignments, lighting, equalizer, settings), the same layout whatever the brand.
+- **Per-game profiles.** Lighting, DPI, assignments and the headset's equalizer switch with the game that is running, falling back to Desktop.
+- **Tray shortcuts.** DPI, the keyboard's effect, noise control and the equalizer from the tray menu, without opening the window.
+- **Safe writes.** Device memory is read and validated before anything is written, and every change is read back, so the page shows what the device took.
+- **Starts with your session**, picks up devices that wake late, and keeps a single copy running.
+- **In your language.** English and Portuguese (Brazil), following the system or the choice under *Settings → General → Language*.
+
+## About the name and this fork
+
+Open Gear Hub Plus (OpenGHub Plus for short) began as a fork of [OpenGHub](https://github.com/Slyvan25/OpenGHub) by Slyvan25, a Linux take on Logitech's software that is no longer updated. It keeps the same binary (`openghub`) and configuration folder (`~/.config/openghub`), so switching from the original keeps your profiles, and it opens the app to gear from other brands, each through its own protocol module next to the HID++ one.
 
 ## Install
 
@@ -54,9 +63,9 @@ The .deb and .rpm install the udev rule that lets you talk to the devices. The F
 
 Optional, for the LIGHTSYNC software effects: `gstreamer1.0-tools` + `gstreamer1.0-pipewire` (screen sampler) and `pulseaudio-utils` (audio visualizer).
 
-## What you get
+## Everything it does
 
-- **Devices** — every HID++ 2.0 device is discovered automatically, wired, over Bluetooth or behind a LIGHTSPEED / Unifying / Bolt receiver, with its battery, firmware and the exact renders and button/zone geometry G HUB uses (fetched from Logitech's public CDN at runtime, never bundled).
+- **Logitech devices** — every HID++ 2.0 device is discovered automatically, wired, over Bluetooth or behind a LIGHTSPEED / Unifying / Bolt receiver, with its battery, firmware and the exact renders and button/zone geometry G HUB uses (fetched from Logitech's public CDN at runtime, never bundled).
 - **Sensitivity** — DPI stages, default and shift stage, polling rate up to 8 kHz.
 - **Assignments** — drag commands, keys, system actions or macros onto any button, with G-Shift as a second layer and a guard that never leaves you without a primary click. Applied live through the button spy and written to the device's on-board memory so they survive without the app.
 - **Macros** — G HUB's three-step editor, written to on-board memory with a backup first.
@@ -65,16 +74,10 @@ Optional, for the LIGHTSYNC software effects: `gstreamer1.0-tools` + `gstreamer1
 - **Games** — a launcher that finds Steam, Heroic (Epic / GOG) and Lutris libraries.
 - **Racing wheels** — G923 and its relatives: operating range, centering spring, sensitivity, pedal curves, RPM LEDs, centre calibration, and a userspace force-feedback driver so games get real FFB. TrueForce works under Proton. A *gamepad mode* makes the wheel show up as an Xbox controller for games without wheel support (Rocket League, say).
 - **Lua scripting** — G HUB's scripting API (`OnEvent`, `PressKey`, `OutputLogMessage`, …) per profile; scripts written for G HUB run unchanged.
-- **AULA F75** — the keyboard's own lighting effects with brightness, speed and colour, written safely to its memory (other brands are added the same way).
-- **JBL Quantum 910** — noise control, spatial sound, sidetone and lights, with battery and the game/chat dial on the page.
+- **AULA F75** — the keyboard's 18 effects with brightness, speed and colour, written safely to its memory; per-key colours painted on a drawing of the keyboard with a live preview; sound-reactive lighting (pulse, bars, wave, beat and meter styles, five colour modes); key remapping and text macros. See [docs/aula.md](docs/aula.md).
+- **JBL Quantum 910** — controls (noise, spatial sound, sidetone), lighting on the logo and ring with up to five colours, restored when the headset comes back on, and an equalizer drawn as a curve you drag, with presets. See [docs/jbl.md](docs/jbl.md).
 - **Firmware** — release notes and version checks from Logitech's own firmware packages, and updates over the standard HID++ DFU sequence.
-- **Everything else** — tray menu, launch at startup, start minimised, low-battery mode, sleep timers, left-handed layout, on-board memory mode.
-
-## Tested hardware
-
-Developed against a **G502 LIGHTSPEED** (mouse features, on-board memory, lighting, macros, scripting) and a **G923 Racing Wheel** (PS4/PC edition: force feedback, TrueForce, shifter, pedals, gamepad mode). Any other HID++ 2.0 device should work for the features it exposes — the app reads the device's own feature list and adapts. If yours doesn't, open an issue with the output of *Device settings → HID++ features*.
-
-This fork is also tried on a **G305 LIGHTSPEED** (DPI, wake-up handling) and an **AULA F75** over its USB cable (`258a:010c`: lighting). The F75's 2.4 GHz receiver and Bluetooth are not supported yet. The **JBL Quantum 910** is tried through its dongle (`0ecb:2088`); Bluetooth is not covered.
+- **Everything else** — tray menu, a demo mode in the browser (`npm run dev`) with mock Logitech, AULA and JBL devices, launch at startup, start minimised, low-battery mode, sleep timers, left-handed layout, on-board memory mode.
 
 ## Launch at startup on Hyprland, Sway and other compositors
 
@@ -133,7 +136,7 @@ Please don't contribute Logitech's own files (artwork, firmware, databases): the
 
 ## Trademarks and licence
 
-OpenGHub is not affiliated with or endorsed by Logitech, AULA or JBL. G HUB, LIGHTSPEED, LIGHTSYNC and TrueForce are trademarks of Logitech; AULA is a trademark of its owner; JBL and Quantum are trademarks of Harman International.
+Open Gear Hub Plus is not affiliated with or endorsed by Logitech, AULA or JBL. G HUB, LIGHTSPEED, LIGHTSYNC and TrueForce are trademarks of Logitech; AULA is a trademark of its owner; JBL and Quantum are trademarks of Harman International.
 
 The original project is by [Slyvan25](https://github.com/Slyvan25/OpenGHub). The AULA F75 protocol was worked out by the community, notably [OpenAula](https://github.com/veekk/openaula) and [keylux-linux](https://github.com/headblade-dev/keylux-linux); OpenGHub re-implements it from their documentation. The JBL Quantum report map comes from [QuantumEngine](https://github.com/sidmax7/QuantumEngine), [jbl-quantum-engine-linux](https://github.com/umarabdullah23/jbl-quantum-engine-linux) and [HeadsetControlLinux](https://github.com/AEVYEN/HeadsetControlLinux).
 

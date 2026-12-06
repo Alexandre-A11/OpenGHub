@@ -2,8 +2,8 @@
   /**
    * Device page chrome, laid out like G HUB: the top bar with its tabs is gone,
    * replaced by "← DEVICE NAME" with the profile picker on the right; a narrow
-   * icon rail runs down the left with the gear parked at the bottom, and the
-   * active section fills the rest.
+   * rail runs down the left, each section an icon with its name under it and
+   * the gear parked at the bottom, and the active section fills the rest.
    */
   import { t } from "$lib/i18n.svelte";
   import { goto } from "$app/navigation";
@@ -59,20 +59,20 @@
             class="tab"
             class:active={tab.id === currentTab}
             href="/device/{device.id}/{tab.id}"
-            title={t(tab.label)}
-            aria-label={t(tab.label)}
+            aria-current={tab.id === currentTab ? "page" : undefined}
           >
-            <Icon name={tab.icon} size={22} strokeWidth={1.7} />
+            <span class="pill"><Icon name={tab.icon} size={22} strokeWidth={1.7} /></span>
+            <span class="caption">{t(tab.label)}</span>
           </a>
         {/each}
         <a
           class="tab gear"
           class:active={currentTab === "settings"}
           href="/device/{device.id}/settings"
-          title={t("Settings")}
-          aria-label={t("Device settings")}
+          aria-current={currentTab === "settings" ? "page" : undefined}
         >
-          <Icon name="gear" size={22} strokeWidth={1.7} />
+          <span class="pill"><Icon name="gear" size={22} strokeWidth={1.7} /></span>
+          <span class="caption">{t(tabs.find((x) => x.id === "settings")?.label ?? "Settings")}</span>
         </a>
       </nav>
 
@@ -162,7 +162,7 @@
   .body {
     flex: 1;
     display: grid;
-    grid-template-columns: 76px minmax(0, 1fr);
+    grid-template-columns: 84px minmax(0, 1fr);
     min-height: 0;
     padding-top: 12px;
   }
@@ -171,38 +171,67 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
-    padding-top: 22px;
+    gap: 10px;
+    padding-top: 18px;
   }
 
+  /* Icon on top, name under it: the rail reads without hovering. */
   .tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 76px;
+    color: var(--text-dim);
+    transition: color 130ms var(--ease);
+  }
+
+  .pill {
     display: grid;
     place-items: center;
     width: 46px;
-    height: 46px;
-    border-radius: var(--radius);
-    color: var(--text-dim);
+    height: 34px;
+    border-radius: 17px;
     transition: background 130ms var(--ease), color 130ms var(--ease);
   }
 
+  .caption {
+    max-width: 100%;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
   .tab:hover {
-    background: var(--surface);
     color: var(--text);
   }
 
+  .tab:hover .pill {
+    background: var(--surface);
+  }
+
   .tab.active {
+    color: var(--text);
+  }
+
+  .tab.active .pill {
     background: var(--accent);
     color: #fff;
   }
 
-  .tab.gear {
-    margin-top: auto;
-    background: var(--surface);
-    color: var(--text);
+  .tab:focus-visible {
+    outline: none;
   }
 
-  .tab.gear.active {
-    background: var(--accent);
+  .tab:focus-visible .pill {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .tab.gear {
+    margin-top: auto;
   }
 
   .content {
