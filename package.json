@@ -1,6 +1,6 @@
 {
   "name": "openghub",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Open source Logitech G HUB for Linux",
   "type": "module",
   "scripts": {
