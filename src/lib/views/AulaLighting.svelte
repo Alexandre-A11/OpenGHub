@@ -10,6 +10,10 @@
    * The Per key tab (effect 21) shows a keyboard to paint: click or drag over keys
    * with the brush colour. The colours go to the board as one frame after the
    * painting pauses; frames sent back to back blank the board.
+   *
+   * React to sound (Lighting tab, cable only): the app streams live frames
+   * that follow the system audio. They are not stored on the keyboard; turning
+   * it off writes the profile's lighting back.
    */
   import * as api from "$lib/api";
   import { hexToRgb } from "$lib/components/ColorPicker.svelte";
@@ -18,7 +22,14 @@
   import Slider from "$lib/components/Slider.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
   import { ui } from "$lib/stores/ui.svelte";
-  import type { AulaKeyColours, AulaLightingPayload, AulaLightingRequest, Device } from "$lib/types";
+  import type {
+    AulaKeyColours,
+    AulaLightingPayload,
+    AulaLightingRequest,
+    AulaSoundPayload,
+    AulaSoundSettings,
+    Device,
+  } from "$lib/types";
 
   interface Props {
     device: Device;
@@ -38,6 +49,34 @@
   let keys = $state<AulaKeyColours>({});
   let painting = $state(false);
   let keysTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** React to sound. */
+  let sound = $state<AulaSoundPayload | null>(null);
+  let soundBusy = $state(false);
+  let soundTimer: ReturnType<typeof setTimeout> | undefined;
+  const soundOn = $derived(!!sound?.settings.enabled && !!sound?.wired);
+
+  const STYLES: [AulaSoundSettings["style"], string][] = [
+    ["pulse", "Pulse"],
+    ["bars", "Spectrum"],
+    ["wave", "Wave"],
+    ["beat", "Beat"],
+    ["meter", "Meter"],
+  ];
+  const STYLE_HINTS: Record<AulaSoundSettings["style"], string> = {
+    pulse: "The whole keyboard takes the music's colour and loudness.",
+    bars: "Each column is a frequency band, bass on the left, lit from the bottom row up.",
+    wave: "The loudness travels from the middle out to both edges.",
+    beat: "Each bass hit sends a ring out from the middle.",
+    meter: "A volume bar from left to right.",
+  };
+  const COLOUR_MODES: [AulaSoundSettings["colourMode"], string][] = [
+    ["bands", "Bass / mids / treble"],
+    ["rainbow", "Rainbow"],
+    ["level", "Level (green → red)"],
+    ["fire", "Fire"],
+    ["single", "One colour"],
+  ];
 
   const PER_KEY = 21;
   const activeEffect = $derived(data?.effects.find((e) => e.id === data?.lighting.effect) ?? null);
@@ -62,9 +101,32 @@
   async function load() {
     try {
       take(await api.aulaGetLighting(device.id));
+      sound = await api.aulaGetSound(device.id);
     } catch (e) {
       error = api.errorMessage(e);
     }
+  }
+
+  async function saveSound(change: Partial<AulaSoundSettings>, wait = 0) {
+    if (!sound) return;
+    const next = { ...$state.snapshot(sound.settings), ...change };
+    sound.settings = next;
+    clearTimeout(soundTimer);
+    soundTimer = setTimeout(async () => {
+      soundTimer = undefined;
+      const stopping = change.enabled === false;
+      soundBusy = true;
+      try {
+        sound = await api.aulaSetSound(device.id, next);
+        // Turning it off writes the profile's lighting back in the background.
+        if (stopping) setTimeout(() => void load(), 1500);
+      } catch (e) {
+        ui.toast(api.errorMessage(e), "error");
+        sound = await api.aulaGetSound(device.id).catch(() => sound);
+      } finally {
+        soundBusy = false;
+      }
+    }, wait);
   }
 
   async function send(change: Partial<AulaLightingRequest>) {
@@ -129,6 +191,7 @@
     return () => {
       clearTimeout(colorTimer);
       clearTimeout(keysTimer);
+      clearTimeout(soundTimer);
     };
   });
 </script>
@@ -153,7 +216,9 @@
             {/each}
           </select>
         </label>
-        {#if custom}
+        {#if soundOn}
+          <p class="hint">The keyboard is following the sound. Pick an effect to stop it.</p>
+        {:else if custom}
           <p class="hint">The keyboard shows the colours from the Per key tab. Pick an effect to switch to it.</p>
         {/if}
       {:else if !custom}
@@ -180,7 +245,80 @@
         <p class="hint">Click or drag over the keys to paint them. Each profile keeps its own colours.</p>
       {/if}
 
-      {#if mode === "effects" && !off && !custom}
+      {#if mode === "effects" && sound}
+        <div class="row">
+          <span class="label">React to sound</span>
+          <Toggle
+            checked={soundOn}
+            disabled={soundBusy || !sound.wired}
+            onchange={(on: boolean) => saveSound({ enabled: on })}
+          />
+        </div>
+        {#if !sound.wired}
+          <p class="hint">Needs the USB cable: over the 2.4 GHz receiver the keys can't keep up with the music.</p>
+        {:else if soundOn}
+          {@const st = sound.settings}
+          <span class="label">Style</span>
+          <div class="styles">
+            {#each STYLES as [id, name] (id)}
+              <button class="wide" class:accent={st.style === id} onclick={() => saveSound({ style: id })}>{name}</button>
+            {/each}
+          </div>
+          <p class="hint">{STYLE_HINTS[st.style]}</p>
+
+          <label class="field">
+            <span class="label">Colours</span>
+            <select value={st.colourMode} onchange={(e) => saveSound({ colourMode: e.currentTarget.value as AulaSoundSettings["colourMode"] })}>
+              {#each COLOUR_MODES as [id, name] (id)}
+                <option value={id}>{name}</option>
+              {/each}
+            </select>
+          </label>
+          {#if st.colourMode === "bands" || st.colourMode === "single"}
+            <div class="swatches">
+              {#each st.colourMode === "single" ? [["low", "Colour"]] : [["low", "Bass"], ["mid", "Mids"], ["high", "Treble"]] as [key, name] (key)}
+                <label class="swatch">
+                  <input
+                    type="color"
+                    value={st[key as "low" | "mid" | "high"]}
+                    oninput={(e) => saveSound({ [key]: e.currentTarget.value }, 200)}
+                  />
+                  <span>{name}</span>
+                </label>
+              {/each}
+            </div>
+          {/if}
+
+          <Slider label="Sensitivity" min={0} max={100} value={st.sensitivity} suffix="%" oninput={(v) => saveSound({ sensitivity: v }, 150)} />
+          <Slider label="Brightness" min={5} max={100} value={st.brightness} suffix="%" oninput={(v) => saveSound({ brightness: v }, 150)} />
+          <Slider label="Fall speed" min={0} max={100} value={st.decay} suffix="%" oninput={(v) => saveSound({ decay: v }, 150)} />
+
+          {#if st.style === "bars" || st.style === "meter"}
+            <div class="row">
+              <span class="label">Peak markers</span>
+              <Toggle checked={st.peaks} onchange={(on: boolean) => saveSound({ peaks: on })} />
+            </div>
+          {/if}
+          {#if st.style === "bars"}
+            <div class="row">
+              <span class="label">Mirrored</span>
+              <Toggle checked={st.mirror} onchange={(on: boolean) => saveSound({ mirror: on })} />
+            </div>
+          {/if}
+          <div class="row">
+            <span class="label">Background</span>
+            <div class="bg">
+              {#if st.background}
+                <input type="color" value={st.background} oninput={(e) => saveSound({ background: e.currentTarget.value }, 200)} />
+              {/if}
+              <Toggle checked={!!st.background} onchange={(on: boolean) => saveSound({ background: on ? "#101018" : null })} />
+            </div>
+          </div>
+          <p class="hint">Follows whatever is playing. Turning it off puts the profile's lighting back.</p>
+        {/if}
+      {/if}
+
+      {#if mode === "effects" && !off && !custom && !soundOn}
         <Slider
           label="Brightness"
           min={0}
@@ -253,7 +391,7 @@
       <div class="glow" style:--glow={off ? "transparent" : data?.lighting.rainbow ? "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" : color}></div>
       <p class="name">{device.name}</p>
       {#if data}
-        <p class="hint">{activeEffect?.name ?? (custom ? "Custom (per key)" : "Unknown effect")}</p>
+        <p class="hint">{soundOn ? "Reacting to sound" : activeEffect?.name ?? (custom ? "Custom (per key)" : "Unknown effect")}</p>
       {/if}
     </div>
     {/if}
@@ -322,6 +460,61 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
+  }
+
+  .styles {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .styles .wide {
+    padding: 0 4px;
+    font-size: 11px;
+  }
+
+  .bg {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .bg input {
+    width: 34px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: none;
+    cursor: pointer;
+  }
+
+  .swatches {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .swatch {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dimmer);
+  }
+
+  .swatch input {
+    width: 100%;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: none;
+    cursor: pointer;
   }
 
   .board {

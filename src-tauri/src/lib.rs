@@ -4,6 +4,7 @@ pub mod animation;
 pub mod apps;
 pub mod artwork;
 pub mod aula;
+pub mod aula_fx;
 pub mod aula_keymap;
 pub mod aula_rx;
 pub mod equalizer;
@@ -72,6 +73,7 @@ pub fn run() {
         .manage(animation::Animator::default())
         .manage(gamemode::GameMode::default())
         .manage(equalizer::Equalizer::default())
+        .manage(aula_fx::SoundFx::default())
         .manage(std::sync::Arc::new(lightsync::LightSync::new()))
         .manage(std::sync::Arc::new(scripting::Scripting::new()))
         .setup(|app| {
@@ -138,6 +140,8 @@ pub fn run() {
             commands::aula_set_lighting,
             commands::aula_get_keymap,
             commands::aula_set_keymap,
+            commands::aula_get_sound,
+            commands::aula_set_sound,
             commands::jbl_get_status,
             commands::jbl_apply,
             commands::jbl_get_lighting,
@@ -378,6 +382,7 @@ fn run_shortcut(app: &tauri::AppHandle, id: &str) {
                 Ok(())
             }),
             "aula" => value.parse::<u8>().map_err(|e| e.to_string()).and_then(|effect| {
+                aula_fx::turn_off_for_lighting(&app, &device).map_err(|e| e.to_string())?;
                 let cfg = store.get();
                 let cur = cfg.device_setting(&device, |d| d.aula_lighting.clone());
                 let req = aula::LightingRequest { effect, ..cur.unwrap_or_default() };
@@ -997,12 +1002,20 @@ pub fn apply_brand_profiles(app: &tauri::AppHandle, only: Option<&[String]>) {
     std::thread::spawn(move || {
         let manager = app.state::<DeviceManager>();
         let eq = app.state::<equalizer::Equalizer>();
+        let fx = app.state::<aula_fx::SoundFx>();
         let cfg = app.state::<Store>().get();
         for snap in manager.snapshots() {
             if snap.demo || !snap.online || only.as_ref().is_some_and(|o| !o.contains(&snap.id)) {
                 continue;
             }
-            if snap.capabilities.aula {
+            // Sound-reactive lighting replaces the profile's while it runs
+            // (cable only; over the receiver the profile's lighting applies).
+            let sound = cfg.settings.aula_sound.get(&snap.id).filter(|s| s.enabled && manager.aula_wired(&snap.id));
+            if let Some(settings) = sound.filter(|_| snap.capabilities.aula) {
+                if let Err(e) = fx.start(&app, &snap.id, settings.clone()) {
+                    log::warn!("{}: sound-reactive lighting not started: {e}", snap.id);
+                }
+            } else if snap.capabilities.aula && !fx.running(&snap.id) {
                 if let Some(req) = cfg.device_setting(&snap.id, |d| d.aula_lighting.clone()) {
                     let palette = commands::aula_palette_with(&cfg, &snap.id, &req);
                     let sent = manager.aula_sent_keys(&snap.id);

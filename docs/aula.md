@@ -12,6 +12,7 @@ OpenGHub drives the **AULA F75** over its USB cable. The keyboard is not a HID++
 | Colour / colour cycle | yes | yes | no |
 | Per-key colours | yes | yes | no |
 | Key remapping, Fn layer, macros | yes | yes | no |
+| Lighting that follows the sound | yes | no | no |
 
 Settings are stored on the keyboard, so they stay when OpenGHub is closed or the keyboard moves to another computer. The per-key colours are also kept per profile in the app, since the board cannot report them.
 
@@ -37,6 +38,7 @@ A read sends that header, then fetches the reply as a feature report.
 | `0x03` page 0-3 | key map | 512 bytes per layer (base, Fn, Fn2, unused), write-only: four bytes per key, ending `00 00 5A A5` |
 | `0x05` | macros | at most 512 bytes, write-only: a table of `(offset, length)`, then each macro's name and events |
 | `0x06` | per-key colours | 378 bytes, write-only: an R plane, a G plane and a B plane of 126 bytes, one byte per LED |
+| `0x08` | live frame | 378 bytes, RGB per LED (`3 × index`), not stored: shown only in the per-key effect |
 
 In the config block, byte 10 is the effect and byte 9 the per-key flag. Effect *e* keeps its brightness (0-9) at `56 + 2e` and `speed << 4 | colour slot` at `57 + 2e`; slot 7 means colour cycle.
 
@@ -70,6 +72,14 @@ cargo run --example aula_rx                   # model byte, settings (read twice
 cargo run --example aula_rx -- --brightness 5 # one verified settings write
 cargo run --example aula_rx -- --remap-test   # Caps Lock types Esc; --remap-reset undoes it
 ```
+
+## Lighting that follows the sound
+
+On the **Lighting** page, *React to sound* paints the keys from whatever the computer is playing (the default output's monitor, recorded with `parec` and analysed in the app). Styles: **Pulse** (the whole keyboard), **Spectrum** (one frequency band per column, optionally mirrored, with peak markers), **Wave** (from the middle out), **Beat** (a ring on each bass hit) and **Meter** (a volume bar). Colours come from three band colours, a rainbow, a green-to-red level scale, fire or one colour; brightness, sensitivity, fall speed and a background colour for the dark keys can be set.
+
+Turning it on puts the keyboard in its per-key effect once, then streams `0x08` frames at most every 50 ms (the vendor app's floor is about 45 ms), sending an unchanged frame only every 2 s. Frames are volatile: confirmed on an F75 by power-cycling it mid-stream, after which it showed only the stored per-key colours. So streaming does not wear the keyboard's memory. Turning it off, or picking an effect in the app or the tray, ends it; turning it off writes the profile's lighting back. The setting is per keyboard and resumes when the keyboard is plugged in again.
+
+It needs the cable: over the 2.4 GHz receiver, live frames arrive late and out of order, so the switch is disabled there. Details in [`src-tauri/src/aula_fx.rs`](../src-tauri/src/aula_fx.rs).
 
 ## Key map and macros
 

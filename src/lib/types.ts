@@ -216,6 +216,30 @@ export interface AulaKeymap {
   macros: AulaMacro[];
 }
 
+export interface AulaSoundSettings {
+  enabled: boolean;
+  style: "pulse" | "bars" | "wave" | "beat" | "meter";
+  colourMode: "bands" | "rainbow" | "level" | "single" | "fire";
+  low: string;
+  mid: string;
+  high: string;
+  sensitivity: number;
+  brightness: number;
+  /** How fast lit keys fall back, 0 (slow) – 100 (instant). */
+  decay: number;
+  peaks: boolean;
+  mirror: boolean;
+  /** Colour of the keys the effect leaves dark; null keeps them off. */
+  background: string | null;
+}
+
+export interface AulaSoundPayload {
+  settings: AulaSoundSettings;
+  running: boolean;
+  /** Live frames need the cable. */
+  wired: boolean;
+}
+
 export interface AulaKeymapPayload {
   layout: AulaKey[][];
   keymap: AulaKeymap;

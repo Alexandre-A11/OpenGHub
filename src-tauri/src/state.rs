@@ -1113,6 +1113,32 @@ impl DeviceManager {
         inner.aula_result(id, lighting)
     }
 
+    /// Whether an AULA keyboard is on its cable (not the receiver).
+    pub fn aula_wired(&self, id: &str) -> bool {
+        self.inner.lock().aula.contains_key(id)
+    }
+
+    /// Sends one live frame to a wired AULA keyboard in per-key mode.
+    pub fn aula_stream(&self, id: &str, keys: &aula::KeyColours) -> Result<()> {
+        let mut inner = self.inner.lock();
+        let sent = inner.aula.get(id).ok_or(Error::NotConnected)?.stream(keys);
+        if let Err(Error::Hid(_)) = &sent {
+            inner.aula.remove(id);
+            if let Some(snap) = inner.snapshots.get_mut(id) {
+                snap.online = false;
+            }
+        }
+        sent
+    }
+
+    /// After live frames: the board no longer shows the painted keys.
+    pub fn aula_stream_end(&self, id: &str) {
+        if let Some(h) = self.inner.lock().aula.get(id) {
+            h.stream_reset();
+            h.forget_keys();
+        }
+    }
+
     /// Reads everything a JBL headset reports.
     pub fn jbl_status(&self, id: &str) -> Result<jbl::Status> {
         let mut inner = self.inner.lock();
