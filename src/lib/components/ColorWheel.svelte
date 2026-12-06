@@ -3,6 +3,7 @@
    * G HUB's colour control: a hue/saturation wheel with a value slider beneath,
    * numeric RGB readouts and a row of saved swatches.
    */
+  import { t } from "$lib/i18n.svelte";
   import { hexToHsv, hsvToHex, hexToRgb, rgbToHex } from "./ColorPicker.svelte";
   import Icon from "./Icon.svelte";
 
@@ -114,7 +115,7 @@
       class="wheel"
       bind:this={wheel}
       role="application"
-      aria-label="Hue and saturation"
+      aria-label={t("Hue and saturation")}
       onpointerdown={onPointerDown}
       onpointermove={(e) => e.buttons === 1 && pick(e)}
       style="--wheel: {WHEEL_GRADIENT}"
@@ -144,7 +145,7 @@
     min="0"
     max="100"
     value={Math.round(hsv[2] * 100)}
-    aria-label="Colour value"
+    aria-label={t("Colour value")}
     style="--to: {fullValue}"
     oninput={(e) => {
       hsv = [hsv[0], hsv[1], Number(e.currentTarget.value) / 100];
@@ -162,7 +163,7 @@
         onclick={() => useSwatch(swatch)}
       ></button>
     {/each}
-    <button class="add" onclick={addSwatch} aria-label="Save this colour">
+    <button class="add" onclick={addSwatch} aria-label={t("Save this colour")}>
       <Icon name="plus" size={13} />
     </button>
   </div>

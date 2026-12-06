@@ -7,6 +7,7 @@
    * performs the action; devices with onboard profiles get their button table
    * written too, so they keep working when the app is closed.
    */
+  import { t } from "$lib/i18n.svelte";
   import ProfileLock from "$lib/components/ProfileLock.svelte";
   import { untrack } from "svelte";
   import { page } from "$app/state";
@@ -366,7 +367,7 @@
 
   async function assign(controlId: string, command: Command) {
     if (controlId.startsWith("pedal-")) {
-      ui.toast(`${controlLabel(controlId)} is an axis — set its curve and dead zones on the Pedals tab.`, "info", 4000);
+      ui.toast(t("{name} is an axis — set its curve and dead zones on the Pedals tab.", { name: t(controlLabel(controlId)) }), "info", 4000);
       return;
     }
     const key = keyFor(controlId);
@@ -386,7 +387,9 @@
     const profile = configStore.deviceProfile(device.id);
     await configStore.saveDeviceProfile(device.id, { ...profile, assignments: next });
     await pushToDevice(
-      command.value === "" ? `Cleared ${controlLabel(controlId)}.` : `${controlLabel(controlId)} → ${command.label}`,
+      command.value === ""
+        ? t("Cleared {name}.", { name: t(controlLabel(controlId)) })
+        : `${t(controlLabel(controlId))} → ${t(command.label)}`,
     );
   }
 
@@ -395,9 +398,9 @@
     try {
       const r = await api.applyAssignments(device.id);
       const how = r.software && r.onboard ? "live + onboard" : r.software ? "live" : r.onboard ? "onboard" : "saved";
-      ui.toast(`${what} (${how})`, "success", 2200);
+      ui.toast(`${what} (${t(how)})`, "success", 2200);
     } catch (e) {
-      ui.toast(`${what} — not applied: ${api.errorMessage(e)}`, "error", 6000);
+      ui.toast(t("{what} — not applied: {error}", { what, error: t(api.errorMessage(e)) }), "error", 6000);
     }
   }
 
@@ -573,7 +576,7 @@
     }
     assignments = next;
     await persistMacros();
-    await pushToDevice(`${controlLabel(selected)} → ${def.name}`);
+    await pushToDevice(`${t(controlLabel(selected))} → ${def.name}`);
   }
 
   /** Re-pushes every assignment (macros included) to the device. */
@@ -707,7 +710,7 @@
     if (assignments.some((a) => a.category === "macro" && a.value === next.id)) {
       await pushToDevice(`Saved ${next.name}`);
     } else {
-      ui.toast(`Saved ${next.name}.`, "success", 2200);
+      ui.toast(t("Saved {name}.", { name: next.name }), "success", 2200);
     }
   }
 </script>
@@ -715,10 +718,10 @@
 <svelte:window onkeydown={onKeydown} onpointermove={onPointerMove} onpointerup={onPointerUp} />
 
 {#if drag?.started}
-  <div class="drag-ghost" style="left: {drag.x + 12}px; top: {drag.y + 8}px">{drag.label}</div>
+  <div class="drag-ghost" style="left: {drag.x + 12}px; top: {drag.y + 8}px">{t(drag.label)}</div>
 {/if}
 
-<DeviceWorkspace title="Assignments">
+<DeviceWorkspace title={t("Assignments")}>
   {#snippet panel()}
     <ProfileLock deviceId={device.id} feature="assignments" />
     <div class="group-tabs" role="tablist">
@@ -730,16 +733,16 @@
           aria-selected={g.name === group}
           onclick={() => (group = g.name)}
         >
-          {g.name}
+          {t(g.name)}
         </button>
       {/each}
     </div>
 
-    <p class="hint">Drag a command onto a target to assign it to this device.</p>
+    <p class="hint">{t("Drag a command onto a target to assign it to this device.")}</p>
 
     <label class="search">
       <Icon name="search" size={14} />
-      <input type="text" placeholder="Search for a command" bind:value={search} spellcheck="false" />
+      <input type="text" placeholder={t("Search for a command")} bind:value={search} spellcheck="false" />
     </label>
 
     {#if group === "Macros"}
@@ -750,46 +753,45 @@
               class="macro-row"
               onpointerdown={(e) => beginDrag(e, { macro: def }, def.name)}
               onclick={() => !suppressClick && assignMacro(def)}
-              title="Assign to {controlLabel(selected)}, or drag onto a button"
+              title={t("Assign to {name}, or drag onto a button", { name: t(controlLabel(selected)) })}
             >
               <span class="macro-swatch" style={def.color ? `background:${def.color}` : ""}></span>
               <span class="macro-name">{def.name}</span>
-              <span class="macro-meta">{def.steps.length} steps</span>
+              <span class="macro-meta">{def.steps.length} {t("steps")}</span>
             </button>
-            <button class="icon" onclick={() => openMacro(def)} aria-label="Edit macro">
+            <button class="icon" onclick={() => openMacro(def)} aria-label={t("Edit macro")}>
               <Icon name="pencil" size={13} />
             </button>
-            <button class="icon" onclick={() => deleteMacro(def.id)} aria-label="Delete macro">
+            <button class="icon" onclick={() => deleteMacro(def.id)} aria-label={t("Delete macro")}>
               <Icon name="trash" size={13} />
             </button>
           </div>
         {:else}
-          <p class="hint">No macros yet.</p>
+          <p class="hint">{t("No macros yet.")}</p>
         {/each}
 
         <button class="new-macro" onclick={createMacro}>
-          <Icon name="plus" size={14} strokeWidth={2} /> Create new macro
+          <Icon name="plus" size={14} strokeWidth={2} /> {t("Create new macro")}
         </button>
 
         <p class="hint">
-          Click a macro to bind it to <strong>{controlLabel(selected)}</strong>.
-          {#if device.capabilities.onboardMemory}Using {macroBytes}/{macroBudget} bytes of the onboard macro sector.{/if}
+          {t("Click a macro to bind it to")} <strong>{t(controlLabel(selected))}</strong>.
+          {#if device.capabilities.onboardMemory}{t("Using")} {macroBytes}/{macroBudget} {t("bytes of the onboard macro sector.")}{/if}
         </p>
         <button class="new-macro" onclick={writeToDevice} disabled={writing}>
           <Icon name="chip" size={14} />
-          {writing ? "Writing…" : "Re-apply to device"}
+          {t(writing ? "Writing…" : "Re-apply to device")}
         </button>
       </div>
     {:else if group === "Commands" && gameCommands}
       <div class="commands">
         <p class="hint game-head">
-          <strong>{gameCommands.name}</strong> — {gameCommands.commands.length} commands from
-          Logitech's database.
+          <strong>{gameCommands.name}</strong> — {gameCommands.commands.length} {t("commands from Logitech's database.")}
         </p>
         {#each gameGroups as g (g.name)}
           {@render commandGroup(g)}
         {:else}
-          <p class="hint">No commands match “{search}”.</p>
+          <p class="hint">{t("No commands match “")}{search}”.</p>
         {/each}
       </div>
     {:else}
@@ -797,7 +799,7 @@
         {#each grouped as g (g.name)}
           {@render commandGroup(g)}
         {:else}
-          <p class="hint">No commands match “{search}”.</p>
+          <p class="hint">{t("No commands match “")}{search}”.</p>
         {/each}
       </div>
     {/if}
@@ -817,7 +819,7 @@
         </div>
       {/if}
       {#if hasMKeys}
-        <div class="views" role="group" aria-label="M-key state">
+        <div class="views" role="group" aria-label={t("M-key state")}>
           {#each [1, 2, 3] as const as m (m)}
             <button class="view-pill" class:active={mstate === m} onclick={() => (mstate = m)}>M{m}</button>
           {/each}
@@ -825,16 +827,16 @@
       {/if}
       {#if !hasMKeys}
       <div class="layers">
-        <span class:on={layer === "default"}>Default</span>
+        <span class:on={layer === "default"}>{t("Default")}</span>
         <button
           class="switch"
           class:right={layer === "gshift"}
           role="switch"
           aria-checked={layer === "gshift"}
-          aria-label="G-Shift layer"
+          aria-label={t("G-Shift layer")}
           onclick={() => (layer = layer === "default" ? "gshift" : "default")}
         ></button>
-        <span class:on={layer === "gshift"}>G-Shift</span>
+        <span class:on={layer === "gshift"}>{t("G-Shift")}</span>
       </div>
       {/if}
     </div>
@@ -875,8 +877,8 @@
             class:active={selected === control.id}
             class:dragover={dragOver === control.id}
             style="left: {spot.dot.x * 100}%; top: {spot.dot.y * 100}%"
-            aria-label={control.label}
-            title="Right-click to restore the default"
+            aria-label={t(control.label)}
+            title={t("Right-click to restore the default")}
             onclick={() => (selected = control.id)}
             oncontextmenu={(e) => resetControl(e, control.id)}
             data-control={control.id}
@@ -892,8 +894,8 @@
             oncontextmenu={(e) => resetControl(e, control.id)}
             data-control={control.id}
           >
-            <span class="callout-binding" class:bound={!!bound} title={control.label}>
-              {bound?.label ?? control.fallback}
+            <span class="callout-binding" class:bound={!!bound} title={t(control.label)}>
+              {t(bound?.label ?? control.fallback)}
             </span>
           </div>
         {/each}
@@ -906,7 +908,7 @@
 {#snippet commandGroup(g: { name: string; items: Command[]; colour: string | null })}
   <button class="group-head" onclick={() => (collapsed = { ...collapsed, [g.name]: !collapsed[g.name] })}>
     {#if g.colour}<span class="swatch" style="background: {g.colour}"></span>{/if}
-    <span class="group-name">{g.name}</span>
+    <span class="group-name">{t(g.name)}</span>
     <Icon name={collapsed[g.name] ? "chevronDown" : "chevronUp"} size={14} />
   </button>
   {#if !collapsed[g.name]}
@@ -918,7 +920,7 @@
         onclick={() => !suppressClick && assign(selected, item)}
       >
         <span class="command-key">{prettyKeys(item.value)}</span>
-        <span class="command-name">{item.label}</span>
+        <span class="command-name">{t(item.label)}</span>
       </button>
     {/each}
   {/if}
@@ -928,13 +930,13 @@
   <div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && (primaryDialog = null)}>
     <div class="dialog" role="dialog" aria-modal="true">
       <Icon name="alert" size={30} strokeWidth={1.5} />
-      <h3>Primary click required</h3>
+      <h3>{t("Primary click required")}</h3>
       <p>
-        {controlLabel(primaryDialog.control)} is your only Primary Click. Assign
-        <strong>Actions → Primary Click</strong> to another button first, then change this one.
+        {t(controlLabel(primaryDialog.control))} {t("is your only Primary Click. Assign")}
+        <strong>{t("Actions → Primary Click")}</strong> {t("to another button first, then change this one.")}
       </p>
       <div class="dialog-actions">
-        <button class="dialog-ok" onclick={() => (primaryDialog = null)}>OK</button>
+        <button class="dialog-ok" onclick={() => (primaryDialog = null)}>{t("OK")}</button>
       </div>
     </div>
   </div>

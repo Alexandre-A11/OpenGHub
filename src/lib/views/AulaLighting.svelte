@@ -15,6 +15,7 @@
    * that follow the system audio. They are not stored on the keyboard; turning
    * it off writes the profile's lighting back.
    */
+  import { t } from "$lib/i18n.svelte";
   import * as api from "$lib/api";
   import { hexToRgb } from "$lib/components/ColorPicker.svelte";
   import ColorPicker from "$lib/components/ColorPicker.svelte";
@@ -245,39 +246,39 @@
   });
 </script>
 
-<DeviceWorkspace title={mode === "perkey" ? "PER KEY" : "LIGHTING"}>
+<DeviceWorkspace title={t(mode === "perkey" ? "PER KEY" : "LIGHTING")}>
   {#snippet panel()}
     {#if error}
       <p class="error">{error}</p>
-      <button class="wide" onclick={load}>Try again</button>
+      <button class="wide" onclick={load}>{t("Try again")}</button>
     {:else if !data}
-      <p class="hint">Reading the keyboard…</p>
+      <p class="hint">{t("Reading the keyboard…")}</p>
     {:else}
       {#if mode === "effects"}
         <label class="field">
-          <span class="label">Effect</span>
+          <span class="label">{t("Effect")}</span>
           <select value={data.lighting.effect} disabled={busy} onchange={(e) => pickEffect(Number(e.currentTarget.value))}>
             {#if custom}
-              <option value={PER_KEY} disabled>Per key</option>
+              <option value={PER_KEY} disabled>{t("Per key")}</option>
             {/if}
             {#each effects as fx (fx.id)}
-              <option value={fx.id}>{fx.name}</option>
+              <option value={fx.id}>{t(fx.name)}</option>
             {/each}
           </select>
         </label>
         {#if soundOn}
-          <p class="hint">The keyboard is following the sound. Pick an effect to stop it.</p>
+          <p class="hint">{t("The keyboard is following the sound. Pick an effect to stop it.")}</p>
         {:else if custom}
-          <p class="hint">The keyboard shows the colours from the Per key tab. Pick an effect to switch to it.</p>
+          <p class="hint">{t("The keyboard shows the colours from the Per key tab. Pick an effect to switch to it.")}</p>
         {/if}
       {:else if !custom}
-        <p class="hint">The keyboard is running an effect from the Lighting tab. Paint a key, or turn per-key colours on.</p>
-        <button class="wide accent" disabled={busy} onclick={() => pickEffect(PER_KEY)}>Use per-key colours</button>
+        <p class="hint">{t("The keyboard is running an effect from the Lighting tab. Paint a key, or turn per-key colours on.")}</p>
+        <button class="wide accent" disabled={busy} onclick={() => pickEffect(PER_KEY)}>{t("Use per-key colours")}</button>
       {/if}
       {#if mode === "perkey"}
         {#if custom}
         <Slider
-          label="Brightness"
+          label={t("Brightness")}
           min={0}
           max={data.maxBrightness}
           bind:value={brightness}
@@ -285,18 +286,18 @@
           onchange={(v) => send({ brightness: v })}
         />
         {/if}
-        <span class="label">Brush</span>
+        <span class="label">{t("Brush")}</span>
         <ColorPicker value={color} onchange={(hex: string) => (color = hex)} />
         <div class="buttons">
-          <button class="wide" disabled={busy} onclick={() => fill(color)}>Fill all</button>
-          <button class="wide" disabled={busy} onclick={() => fill(null)}>Clear</button>
+          <button class="wide" disabled={busy} onclick={() => fill(color)}>{t("Fill all")}</button>
+          <button class="wide" disabled={busy} onclick={() => fill(null)}>{t("Clear")}</button>
         </div>
-        <p class="hint">Click or drag over the keys to paint them. Each profile keeps its own colours.</p>
+        <p class="hint">{t("Click or drag over the keys to paint them. Each profile keeps its own colours.")}</p>
       {/if}
 
       {#if mode === "effects" && sound}
         <div class="row">
-          <span class="label">React to sound</span>
+          <span class="label">{t("React to sound")}</span>
           <Toggle
             checked={soundOn}
             disabled={soundBusy || !sound.wired}
@@ -304,22 +305,22 @@
           />
         </div>
         {#if !sound.wired}
-          <p class="hint">Needs the USB cable: over the 2.4 GHz receiver the keys can't keep up with the music.</p>
+          <p class="hint">{t("Needs the USB cable: over the 2.4 GHz receiver the keys can't keep up with the music.")}</p>
         {:else if soundOn}
           {@const st = sound.settings}
-          <span class="label">Style</span>
+          <span class="label">{t("Style")}</span>
           <div class="styles">
             {#each STYLES as [id, name] (id)}
-              <button class="wide" class:accent={st.style === id} onclick={() => saveSound({ style: id })}>{name}</button>
+              <button class="wide" class:accent={st.style === id} onclick={() => saveSound({ style: id })}>{t(name)}</button>
             {/each}
           </div>
-          <p class="hint">{STYLE_HINTS[st.style]}</p>
+          <p class="hint">{t(STYLE_HINTS[st.style])}</p>
 
           <label class="field">
-            <span class="label">Colours</span>
+            <span class="label">{t("Colours")}</span>
             <select value={st.colourMode} onchange={(e) => saveSound({ colourMode: e.currentTarget.value as AulaSoundSettings["colourMode"] })}>
               {#each COLOUR_MODES as [id, name] (id)}
-                <option value={id}>{name}</option>
+                <option value={id}>{t(name)}</option>
               {/each}
             </select>
           </label>
@@ -332,30 +333,30 @@
                     value={st[key as "low" | "mid" | "high"]}
                     oninput={(e) => saveSound({ [key]: e.currentTarget.value }, 200)}
                   />
-                  <span>{name}</span>
+                  <span>{t(name)}</span>
                 </label>
               {/each}
             </div>
           {/if}
 
-          <Slider label="Sensitivity" min={0} max={100} value={st.sensitivity} suffix="%" oninput={(v) => saveSound({ sensitivity: v }, 150)} />
-          <Slider label="Brightness" min={5} max={100} value={st.brightness} suffix="%" oninput={(v) => saveSound({ brightness: v }, 150)} />
-          <Slider label="Fall speed" min={0} max={100} value={st.decay} suffix="%" oninput={(v) => saveSound({ decay: v }, 150)} />
+          <Slider label={t("Sensitivity")} min={0} max={100} value={st.sensitivity} suffix="%" oninput={(v) => saveSound({ sensitivity: v }, 150)} />
+          <Slider label={t("Brightness")} min={5} max={100} value={st.brightness} suffix="%" oninput={(v) => saveSound({ brightness: v }, 150)} />
+          <Slider label={t("Fall speed")} min={0} max={100} value={st.decay} suffix="%" oninput={(v) => saveSound({ decay: v }, 150)} />
 
           {#if st.style === "bars" || st.style === "meter"}
             <div class="row">
-              <span class="label">Peak markers</span>
+              <span class="label">{t("Peak markers")}</span>
               <Toggle checked={st.peaks} onchange={(on: boolean) => saveSound({ peaks: on })} />
             </div>
           {/if}
           {#if st.style === "bars"}
             <div class="row">
-              <span class="label">Mirrored</span>
+              <span class="label">{t("Mirrored")}</span>
               <Toggle checked={st.mirror} onchange={(on: boolean) => saveSound({ mirror: on })} />
             </div>
           {/if}
           <div class="row">
-            <span class="label">Background</span>
+            <span class="label">{t("Background")}</span>
             <div class="bg">
               {#if st.background}
                 <input type="color" value={st.background} oninput={(e) => saveSound({ background: e.currentTarget.value }, 200)} />
@@ -363,13 +364,13 @@
               <Toggle checked={!!st.background} onchange={(on: boolean) => saveSound({ background: on ? "#101018" : null })} />
             </div>
           </div>
-          <p class="hint">Follows whatever is playing. Turning it off puts the profile's lighting back.</p>
+          <p class="hint">{t("Follows whatever is playing. Turning it off puts the profile's lighting back.")}</p>
         {/if}
       {/if}
 
       {#if mode === "effects" && !off && !custom && !soundOn}
         <Slider
-          label="Brightness"
+          label={t("Brightness")}
           min={0}
           max={data.maxBrightness}
           bind:value={brightness}
@@ -377,7 +378,7 @@
           onchange={(v) => send({ brightness: v })}
         />
         <Slider
-          label="Speed"
+          label={t("Speed")}
           min={0}
           max={data.maxSpeed}
           bind:value={speed}
@@ -387,7 +388,7 @@
 
         {#if activeEffect?.color}
           <div class="row">
-            <span class="label">Colour cycle</span>
+            <span class="label">{t("Colour cycle")}</span>
             <Toggle
               checked={data.lighting.rainbow}
               onchange={(on: boolean) => send(on ? { rainbow: true } : { color: hexToRgb(color), rainbow: false })}
@@ -399,7 +400,7 @@
         {/if}
       {/if}
 
-      <p class="hint">Settings are saved on the keyboard and stay when OpenGHub is closed.</p>
+      <p class="hint">{t("Settings are saved on the keyboard and stay when OpenGHub is closed.")}</p>
     {/if}
   {/snippet}
 
@@ -408,17 +409,17 @@
       {#if data}
         {#if mode === "perkey"}
           <AulaBoard layout={data.layout} colours={keys} onpaint={paint} />
-          <p class="hint">{custom ? "Per-key colours on" : "Paint a key to switch the keyboard to these colours"}</p>
+          <p class="hint">{t(custom ? "Per-key colours on" : "Paint a key to switch the keyboard to these colours")}</p>
         {:else}
           <AulaBoard layout={data.layout} colours={preview} />
           <p class="name">{device.name}</p>
           <p class="hint">
             {#if soundOn}
-              Reacting to sound{sound?.running ? "" : " (starting…)"}
+              {t("Reacting to sound")}{sound?.running ? "" : " " + t("(starting…)")}
             {:else if custom}
-              Per-key colours
+              {t("Per-key colours")}
             {:else}
-              {activeEffect?.name ?? "Unknown effect"}{off ? "" : " · preview, the keyboard's own animation may differ"}
+              {activeEffect?.name ?? t("Unknown effect")}{off ? "" : " · " + t("preview, the keyboard's own animation may differ")}
             {/if}
           </p>
         {/if}

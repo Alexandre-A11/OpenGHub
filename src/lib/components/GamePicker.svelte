@@ -4,6 +4,7 @@
    * to a game. Posters load from Logitech's public channel at runtime; nothing
    * is bundled.
    */
+  import { t } from "$lib/i18n.svelte";
   import { onMount } from "svelte";
   import * as api from "$lib/api";
   import Icon from "$lib/components/Icon.svelte";
@@ -72,12 +73,12 @@
   <div class="head">
     <label class="search">
       <Icon name="search" size={14} />
-      <input type="text" placeholder="Search games" bind:value={search} spellcheck="false" />
+      <input type="text" placeholder={t("Search games")} bind:value={search} spellcheck="false" />
     </label>
-    <button class="icon" onclick={refresh} title="Refresh database" aria-label="Refresh">
+    <button class="icon" onclick={refresh} title={t("Refresh database")} aria-label={t("Refresh")}>
       <Icon name="refresh" size={14} />
     </button>
-    <button class="icon" onclick={onclose} aria-label="Close">
+    <button class="icon" onclick={onclose} aria-label={t("Close")}>
       <Icon name="close" size={14} />
     </button>
   </div>
@@ -85,13 +86,13 @@
   {#if error}
     <p class="hint err"><Icon name="alert" size={13} /> {error}</p>
   {:else if loading}
-    <p class="hint">Loading application database…</p>
+    <p class="hint">{t("Loading application database…")}</p>
   {:else}
-    <p class="hint">{apps.length} games known. Detection uses Steam app ids on Linux.</p>
+    <p class="hint">{apps.length} {t("games known. Detection uses Steam app ids on Linux.")}</p>
     <div class="grid">
       <button class="card none" class:active={value === null} onclick={() => onselect(null)}>
         <span class="poster blank"><Icon name="profile" size={22} /></span>
-        <span class="name">Desktop</span>
+        <span class="name">{t("Desktop")}</span>
       </button>
       {#each filtered as app (app.id)}
         <button class="card" class:active={value === app.id} onclick={() => onselect(app)}>
@@ -102,9 +103,9 @@
           {/if}
           <span class="name">{app.name}</span>
           {#if installed.has(app.id)}
-            <span class="tag">Installed</span>
+            <span class="tag">{t("Installed")}</span>
           {:else if app.steamAppIds.length}
-            <span class="tag">Steam</span>
+            <span class="tag">{t("Steam")}</span>
           {/if}
         </button>
       {/each}

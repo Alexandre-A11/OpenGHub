@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Sensitivity (DPI) — stages, pointer speed and report rate. */
+  import { t } from "$lib/i18n.svelte";
   import ProfileLock from "$lib/components/ProfileLock.svelte";
   import { untrack } from "svelte";
   import * as api from "$lib/api";
@@ -110,7 +111,7 @@
       }
       await persist();
     } catch (e) {
-      ui.toast(`Could not set DPI: ${api.errorMessage(e)}`, "error");
+      ui.toast(t("Could not set DPI: {error}", { error: t(api.errorMessage(e)) }), "error");
       await deviceStore.refreshDevice(device.id).catch(() => {});
     } finally {
       busy = false;
@@ -124,7 +125,7 @@
       const profile = configStore.deviceProfile(device.id);
       await configStore.saveDeviceProfile(device.id, { ...profile, reportRateHz: hz });
     } catch (e) {
-      ui.toast(`Could not set report rate: ${api.errorMessage(e)}`, "error");
+      ui.toast(t("Could not set report rate: {error}", { error: t(api.errorMessage(e)) }), "error");
     } finally {
       busy = false;
     }
@@ -134,17 +135,16 @@
   const rateOptions = $derived([...(device.reportRate?.availableHz ?? [])].sort((a, b) => b - a));
 </script>
 
-<DeviceWorkspace title="Sensitivity (DPI)" stageAlign="top">
+<DeviceWorkspace title={t("Sensitivity (DPI)")} stageAlign="top">
   {#snippet panel()}
     <ProfileLock deviceId={device.id} feature="dpi" />
     <p class="copy">
-      DPI is the speed of your mouse on the screen. Use DPI buttons on your mouse to quickly
-      change the DPI speed.
+      {t("DPI is the speed of your mouse on the screen. Use DPI buttons on your mouse to quickly change the DPI speed.")}
     </p>
 
     {#if dpi}
       <div class="section">
-        <span class="label">DPI speeds</span>
+        <span class="label">{t("DPI speeds")}</span>
         <div class="speeds">
           {#each stages as value, i (i)}
             <button
@@ -165,23 +165,23 @@
       </div>
 
       <p class="copy">
-        Your CURRENT DPI SPEED is underlined. Hold down a <span class="shift-word">DPI SHIFT</span>
-        button to quickly toggle to another speed while gaming.
+        {t("Your CURRENT DPI SPEED is underlined. Hold down a")} <span class="shift-word">{t("DPI SHIFT")}</span>
+        {t("button to quickly toggle to another speed while gaming.")}
       </p>
 
       <a class="assign" href="/device/{device.id}/assignments">
         <Icon name="assignments" size={18} strokeWidth={1.8} />
-        <span>Assign these to your mouse</span>
+        <span>{t("Assign these to your mouse")}</span>
       </a>
     {:else}
-      <p class="copy">This device has no adjustable sensor.</p>
+      <p class="copy">{t("This device has no adjustable sensor.")}</p>
     {/if}
 
     <div class="section">
-      <span class="label">Report rate (per second)</span>
+      <span class="label">{t("Report rate (per second)")}</span>
       {#if device.reportRate && rateOptions.length}
-        <p class="copy">Choose how often the mouse reports information to your computer.</p>
-        <div class="rates" role="radiogroup" aria-label="Report rate">
+        <p class="copy">{t("Choose how often the mouse reports information to your computer.")}</p>
+        <div class="rates" role="radiogroup" aria-label={t("Report rate")}>
           {#each rateOptions as hz (hz)}
             <button
               class="rate"
@@ -196,22 +196,22 @@
           {/each}
         </div>
       {:else}
-        <p class="copy">This device runs at a fixed report rate.</p>
+        <p class="copy">{t("This device runs at a fixed report rate.")}</p>
       {/if}
     </div>
 
-    <button class="restore" onclick={restoreDefaults} disabled={busy || !dpi}>Restore default settings</button>
+    <button class="restore" onclick={restoreDefaults} disabled={busy || !dpi}>{t("Restore default settings")}</button>
   {/snippet}
 
   {#snippet stage()}
     {#if dpi}
       <div class="stage-inner">
-        <h2>DPI speeds</h2>
+        <h2>{t("DPI speeds")}</h2>
         <div class="legend">
           <span class="diamond"></span>
-          <span>DPI shift speed</span>
+          <span>{t("DPI shift speed")}</span>
         </div>
-        <p class="stage-copy">Click on the DPI speed number to change it manually.</p>
+        <p class="stage-copy">{t("Click on the DPI speed number to change it manually.")}</p>
 
         <DpiSlider
           {stages}
@@ -227,10 +227,10 @@
         />
 
         <div class="notes">
-          <p>To delete a DPI speed, drag it off the slider.</p>
+          <p>{t("To delete a DPI speed, drag it off the slider.")}</p>
           <p class="shift-note">
-            To change the current speed to the DPI Shift speed, click this:
-            <button class="diamond-btn" onclick={markShift} aria-label="Mark the current speed as the DPI shift speed">
+            {t("To change the current speed to the DPI Shift speed, click this:")}
+            <button class="diamond-btn" onclick={markShift} aria-label={t("Mark the current speed as the DPI shift speed")}>
               <span class="diamond"></span>
             </button>
           </p>

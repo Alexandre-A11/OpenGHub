@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import Icon from "./Icon.svelte";
 </script>
@@ -8,7 +9,7 @@
     <div class="toast {toast.tone}">
       <Icon name={toast.tone === "error" ? "alert" : toast.tone === "success" ? "check" : "info"} size={15} />
       <span>{toast.message}</span>
-      <button onclick={() => ui.dismiss(toast.id)} aria-label="Dismiss">
+      <button onclick={() => ui.dismiss(toast.id)} aria-label={t("Dismiss")}>
         <Icon name="close" size={13} />
       </button>
     </div>

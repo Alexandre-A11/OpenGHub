@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Dashboard — the device grid that G HUB opens on. */
+  import { t } from "$lib/i18n.svelte";
   import * as api from "$lib/api";
   import DeviceCard from "$lib/components/DeviceCard.svelte";
   import DeviceNotice from "$lib/components/DeviceNotice.svelte";
@@ -56,7 +57,7 @@
     const on = !device.onboardMode;
     try {
       deviceStore.patch(await api.setOnboardMode(device.id, on));
-      ui.toast(on ? `${device.name}: on-board memory mode on.` : `${device.name}: on-board memory mode off.`, "success", 3000);
+      ui.toast(t(on ? "{name}: on-board memory mode on." : "{name}: on-board memory mode off.", { name: device.name }), "success", 3000);
     } catch (e) {
       ui.toast(api.errorMessage(e), "error", 6000);
     }
@@ -66,7 +67,7 @@
     refreshing = true;
     try {
       await deviceStore.load(true);
-      ui.toast(`Found ${deviceStore.devices.length} device(s).`, "success");
+      ui.toast(t("Found {n} device(s).", { n: deviceStore.devices.length }), "success");
     } catch (e) {
       ui.toast(api.errorMessage(e), "error");
     } finally {
@@ -79,16 +80,16 @@
   <DeviceNotice reason={deviceStore.emptyReason} demo={deviceStore.demo} onrescan={refresh} />
 
   <div class="toolbar">
-    <button class="tool" class:spinning={refreshing} onclick={refresh} aria-label="Rescan devices">
+    <button class="tool" class:spinning={refreshing} onclick={refresh} aria-label={t("Rescan devices")}>
       <Icon name="refresh" size={17} />
     </button>
     <!-- G HUB's view switch: a pill with grid on the left, list on the right. -->
-    <div class="views" role="group" aria-label="Layout">
+    <div class="views" role="group" aria-label={t("Layout")}>
       <button
         class="view"
         class:active={ui.view === "grid"}
         onclick={() => ui.setView("grid")}
-        aria-label="Grid view"
+        aria-label={t("Grid view")}
       >
         <Icon name="grid" size={17} />
       </button>
@@ -97,7 +98,7 @@
         class="view"
         class:active={ui.view === "list"}
         onclick={() => ui.setView("list")}
-        aria-label="List view"
+        aria-label={t("List view")}
       >
         <Icon name="list" size={17} />
       </button>
@@ -113,9 +114,9 @@
   {:else if visible.length === 0}
     <div class="empty">
       <Icon name="device" size={38} strokeWidth={1.2} />
-      <h2>No devices detected</h2>
-      <p>Connect a Logitech device, then rescan.</p>
-      <button class="primary" onclick={refresh}>Rescan</button>
+      <h2>{t("No devices detected")}</h2>
+      <p>{t("Connect a Logitech device, then rescan.")}</p>
+      <button class="primary" onclick={refresh}>{t("Rescan")}</button>
     </div>
   {:else if ui.view === "grid"}
     <div class="grid">
@@ -166,7 +167,7 @@
             title={device.capabilities.onboardMemory
               ? `On-board memory mode: ${device.onboardMode ? "on" : "off"}`
               : "Device settings"}
-            aria-label={device.capabilities.onboardMemory ? "Toggle on-board memory mode" : "Device settings"}
+            aria-label={t(device.capabilities.onboardMemory ? "Toggle on-board memory mode" : "Device settings")}
             onclick={(e) => {
               e.stopPropagation();
               if (!device.capabilities.onboardMemory) goto(`/device/${device.id}/settings`);

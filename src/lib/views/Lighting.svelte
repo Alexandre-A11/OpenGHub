@@ -3,6 +3,7 @@
    * LIGHTSYNC — one tab per addressable zone, as G HUB does. Each zone carries
    * its own effect and colour; "sync zones" copies the active one to the rest.
    */
+  import { t } from "$lib/i18n.svelte";
   import ProfileLock from "$lib/components/ProfileLock.svelte";
   import { untrack } from "svelte";
   import * as api from "$lib/api";
@@ -76,7 +77,7 @@
     leavingOnboard = true;
     try {
       deviceStore.patch(await api.setOnboardMode(device.id, false));
-      ui.toast(`${device.name}: on-board memory mode off — software effects can run now.`, "success", 3500);
+      ui.toast(t("{name}: on-board memory mode off — software effects can run now.", { name: device.name }), "success", 3500);
     } catch (e) {
       ui.toast(api.errorMessage(e), "error", 6000);
     } finally {
@@ -418,7 +419,7 @@
       });
       await persist();
     } catch (e) {
-      ui.toast(`Could not apply lighting: ${api.errorMessage(e)}`, "error", 6000);
+      ui.toast(t("Could not apply lighting: {error}", { error: t(api.errorMessage(e)) }), "error", 6000);
     } finally {
       applying = false;
     }
@@ -479,7 +480,7 @@
       }
       await new Promise((r) => setTimeout(r, 2500));
     } catch (e) {
-      ui.toast(`Could not identify the zone: ${api.errorMessage(e)}`, "error");
+      ui.toast(t("Could not identify the zone: {error}", { error: t(api.errorMessage(e)) }), "error");
     } finally {
       byZone = restore;
       for (const zone of zones) await apply(zone.index);
@@ -529,12 +530,14 @@
       // This device's other zones follow too, as in G HUB.
       await syncZones(false);
       ui.toast(
-        touched === 0 ? "No other lighting devices connected." : `Lighting synced to ${touched} other device${touched === 1 ? "" : "s"}.`,
+        touched === 0
+          ? t("No other lighting devices connected.")
+          : t(touched === 1 ? "Lighting synced to {n} other device." : "Lighting synced to {n} other devices.", { n: touched }),
         touched === 0 ? "info" : "success",
         3000,
       );
     } catch (e) {
-      ui.toast(`Could not sync lighting: ${api.errorMessage(e)}`, "error", 6000);
+      ui.toast(t("Could not sync lighting: {error}", { error: t(api.errorMessage(e)) }), "error", 6000);
     } finally {
       syncingOptions = false;
     }
@@ -551,11 +554,11 @@
   }
 </script>
 
-<DeviceWorkspace title="LIGHTSYNC">
+<DeviceWorkspace title={t("LIGHTSYNC")}>
   {#snippet panel()}
     <ProfileLock deviceId={device.id} feature="lighting" />
     {#if loading}
-      <p class="hint">Reading lighting zones…</p>
+      <p class="hint">{t("Reading lighting zones…")}</p>
     {:else}
       {#if zones.length > 1}
         <div class="zone-tabs" role="tablist">
@@ -574,14 +577,14 @@
       {/if}
 
       <div class="field">
-        <span class="label">Effect</span>
+        <span class="label">{t("Effect")}</span>
         <div class="select">
           <select
             value={current.effect}
             onchange={(e) => setEffect(e.currentTarget.value as LightEffectName)}
           >
             {#each available as name (name)}
-              <option value={name}>{EFFECT_LABEL[name]}</option>
+              <option value={name}>{t(EFFECT_LABEL[name])}</option>
             {/each}
           </select>
         </div>
@@ -599,22 +602,22 @@
           onchange={() => setAnimation(animation)}
         />
         <div class="field">
-          <span class="label">Cycle</span>
+          <span class="label">{t("Cycle")}</span>
           <div class="select">
             <select value={animation.cycle} onchange={(e) => setAnimation({ ...animation, cycle: e.currentTarget.value as Animation["cycle"] })}>
-              <option value="cycle">Cycle</option>
-              <option value="reverse">Reverse cycle</option>
-              <option value="bounce">Bounce</option>
-              <option value="random">Random</option>
+              <option value="cycle">{t("Cycle")}</option>
+              <option value="reverse">{t("Reverse cycle")}</option>
+              <option value="bounce">{t("Bounce")}</option>
+              <option value="random">{t("Random")}</option>
             </select>
           </div>
         </div>
         <div class="field">
-          <span class="label">Transition</span>
+          <span class="label">{t("Transition")}</span>
           <div class="select">
             <select value={animation.transition} onchange={(e) => setAnimation({ ...animation, transition: e.currentTarget.value as Animation["transition"] })}>
-              <option value="fade">Fade</option>
-              <option value="none">None</option>
+              <option value="fade">{t("Fade")}</option>
+              <option value="none">{t("None")}</option>
             </select>
           </div>
         </div>
@@ -622,7 +625,7 @@
 
       {#if current.effect === "fixed" || current.effect === "breathing" || current.effect === "ripple" || current.effect === "freestyle" || current.effect === "animation" || current.effect === "commands"}
         <div class="field">
-          <span class="label">Colour</span>
+          <span class="label">{t("Colour")}</span>
           <ColorWheel
             value={current.color}
             {swatches}
@@ -641,7 +644,7 @@
           min={current.effect === "wave" ? 1000 : 500}
           max={20000}
           step={500}
-          label="Effect rate"
+          label={t("Effect rate")}
           suffix="ms"
           oninput={(v) => update({ rateMs: v })}
           onchange={() => apply(activeZone)}
@@ -650,7 +653,7 @@
 
       {#if current.effect === "wave"}
         <div class="field">
-          <span class="label">Direction</span>
+          <span class="label">{t("Direction")}</span>
           <div class="select">
             <select
               value={current.direction ?? 1}
@@ -660,7 +663,7 @@
               }}
             >
               {#each WAVE_DIRECTIONS as d (d.code)}
-                <option value={d.code}>{d.label}</option>
+                <option value={d.code}>{t(d.label)}</option>
               {/each}
             </select>
           </div>
@@ -674,7 +677,7 @@
           min={2}
           max={200}
           step={1}
-          label="Ripple rate"
+          label={t("Ripple rate")}
           suffix="ms"
           oninput={(v) => update({ rateMs: v })}
           onchange={() => apply(activeZone)}
@@ -683,7 +686,7 @@
 
       {#if software?.kind === "screen"}
         <div class="field">
-          <span class="label">Screen region</span>
+          <span class="label">{t("Screen region")}</span>
           <RegionPicker
             value={software.region}
             onchange={(region) => {
@@ -696,14 +699,14 @@
           value={software.brightness}
           min={0}
           max={100}
-          label="Effect brightness"
+          label={t("Effect brightness")}
           suffix="%"
           oninput={(v) => update({ software: { ...software, brightness: v }, brightness: v })}
           onchange={() => apply(activeZone)}
         />
       {:else if software?.kind === "audio"}
         <div class="field">
-          <span class="label">Colours</span>
+          <span class="label">{t("Colours")}</span>
           <div class="bands">
             {#each [["low", "Bass"], ["mid", "Mids"], ["high", "Treble"]] as [key, name] (key)}
               <label class="band">
@@ -715,7 +718,7 @@
                     apply(activeZone);
                   }}
                 />
-                <span>{name}</span>
+                <span>{t(name)}</span>
               </label>
             {/each}
           </div>
@@ -724,7 +727,7 @@
           value={software.sensitivity}
           min={0}
           max={100}
-          label="Sensitivity"
+          label={t("Sensitivity")}
           suffix="%"
           oninput={(v) => update({ software: { ...software, sensitivity: v } })}
           onchange={() => apply(activeZone)}
@@ -733,7 +736,7 @@
           value={software.brightness}
           min={0}
           max={100}
-          label="Effect brightness"
+          label={t("Effect brightness")}
           suffix="%"
           oninput={(v) => update({ software: { ...software, brightness: v }, brightness: v })}
           onchange={() => apply(activeZone)}
@@ -744,11 +747,10 @@
         <div class="onboard-note">
           <Icon name="onboard" size={16} />
           <p>
-            <strong>On-board memory mode is on.</strong> The device runs its stored profile and ignores
-            the live colours this effect streams, so it will not react until host mode is back.
+            <strong>{t("On-board memory mode is on.")}</strong> {t("The device runs its stored profile and ignores the live colours this effect streams, so it will not react until host mode is back.")}
           </p>
           <button onclick={leaveOnboardMode} disabled={leavingOnboard}>
-            {leavingOnboard ? "Switching…" : "Turn off on-board memory mode"}
+            {t(leavingOnboard ? "Switching…" : "Turn off on-board memory mode")}
           </button>
         </div>
       {:else if software}
@@ -756,11 +758,11 @@
           {#if syncStatus?.error}
             {syncStatus.error}
           {:else if software.kind === "screen"}
-            {syncStatus?.screenAuthorised
+            {t(syncStatus?.screenAuthorised
               ? "Sampling your screen through the desktop portal."
-              : "Your desktop will ask once which screen to share."}
+              : "Your desktop will ask once which screen to share.")}
           {:else}
-            Listening to what is playing on the default output.
+            {t("Listening to what is playing on the default output.")}
           {/if}
         </p>
       {/if}
@@ -770,7 +772,7 @@
           value={current.brightness}
           min={0}
           max={100}
-          label="Effect brightness"
+          label={t("Effect brightness")}
           suffix="%"
           oninput={(v) => update({ brightness: v })}
           onchange={() => apply(activeZone)}
@@ -778,24 +780,22 @@
       {/if}
 
       {#if zones.length > 1}
-        <button class="wide" onclick={() => syncZones()}>Sync lighting zones</button>
+        <button class="wide" onclick={() => syncZones()}>{t("Sync lighting zones")}</button>
       {/if}
 
       <div class="placement" class:hidden={hasLayout && !editZones}>
         <button class="link" class:on={editZones} onclick={() => (editZones = !editZones)}>
-          {editZones ? "Done positioning" : "Position zones on artwork"}
+          {t(editZones ? "Done positioning" : "Position zones on artwork")}
         </button>
         {#if editZones}
           <p class="hint">
-            Drag each label to where that light actually sits on your device. OpenGHub cannot
-            read this from the hardware — it only reports that a zone is called
-            “{zoneInfo?.locationName}”, not where it is.
+            {t("Drag each label to where that light actually sits on your device. OpenGHub cannot read this from the hardware — it only reports that a zone is called “")}{zoneInfo?.locationName}{t("”, not where it is.")}
           </p>
           <div class="row">
             <button class="wide small" onclick={identifyZone} disabled={identifying}>
               {identifying ? "Watch the device…" : `Identify ${zoneInfo?.locationName ?? "zone"}`}
             </button>
-            <button class="wide small" onclick={resetPositions}>Reset</button>
+            <button class="wide small" onclick={resetPositions}>{t("Reset")}</button>
           </div>
         {/if}
       </div>
@@ -806,12 +806,12 @@
   {#snippet stageAside()}
     {#if device.battery}
       <div class="battery">
-        <span class="battery-label">Battery level</span>
+        <span class="battery-label">{t("Battery level")}</span>
         <span class="battery-value">
           {device.battery.percentage}%
           <Icon name={batteryIcon(device.battery)} size={16} />
         </span>
-        <span class="battery-label">{batteryLabel(device.battery)}</span>
+        <span class="battery-label">{t(batteryLabel(device.battery))}</span>
       </div>
     {/if}
   {/snippet}
@@ -819,7 +819,7 @@
   {#snippet stage()}
     {#if current.effect === "commands"}
       <div class="groups">
-        <p class="freestyle-hint">The keys of {configStore.active?.name ?? "this game"}'s commands light in their group's colour.</p>
+        <p class="freestyle-hint">{t("The keys of")} {configStore.active?.name ?? "this game"}{t("'s commands light in their group's colour.")}</p>
         {#each commandGroups as g (g.tag)}
           {@const chosen = commandColors[g.tag]}
           <div class="group">
@@ -827,15 +827,15 @@
               class="dot"
               class:none={chosen === ""}
               style="background: {chosen === '' ? 'transparent' : (chosen ?? g.hex)}"
-              title="Use the colour on the wheel"
+              title={t("Use the colour on the wheel")}
               aria-label="Colour {g.tag}"
               onclick={() => colourGroup(g.tag)}
             ></button>
-            {g.tag}<small>{g.count} commands</small>
-            <button class="link" onclick={() => colourGroup(g.tag, true)}>No colour</button>
+            {g.tag}<small>{g.count} {t("commands")}</small>
+            <button class="link" onclick={() => colourGroup(g.tag, true)}>{t("No colour")}</button>
           </div>
         {/each}
-        <p class="freestyle-hint">Pick a colour on the wheel, then click a group's dot to use it.</p>
+        <p class="freestyle-hint">{t("Pick a colour on the wheel, then click a group's dot to use it.")}</p>
       </div>
     {:else if current.effect === "animation" && keyMap}
       <div class="freestyle">
@@ -843,18 +843,18 @@
         <div class="frames">
           {#each animation.frames as f, i (i)}
             <button class="frame" class:active={i === frameIndex} onclick={() => (frameIndex = i)}>
-              {i + 1}<small>{f.durationMs} ms</small>
+              {i + 1}<small>{f.durationMs} {t("ms")}</small>
             </button>
           {/each}
-          <button class="frame add" onclick={addFrame} title="Add a copy of this frame">+</button>
+          <button class="frame add" onclick={addFrame} title={t("Add a copy of this frame")}>+</button>
         </div>
-        <p class="freestyle-hint">Paint the selected frame. The keyboard plays the animation as you edit it.</p>
+        <p class="freestyle-hint">{t("Paint the selected frame. The keyboard plays the animation as you edit it.")}</p>
       </div>
     {:else if current.effect === "freestyle" && keyMap}
       <!-- G HUB's Freestyle: pick a colour, click keys or drag a box over them. -->
       <div class="freestyle">
         <KeyboardMap keys={keyMap.keys} size={keyMap.size} fill={perKeyFill} onpick={paint} />
-        <p class="freestyle-hint">Click a key or drag over several to paint them. Black turns keys off.</p>
+        <p class="freestyle-hint">{t("Click a key or drag over several to paint them. Black turns keys off.")}</p>
       </div>
     {:else}
       <DeviceArt
@@ -872,15 +872,15 @@
 
   {#snippet stageFooter()}
     {#if current.effect === "animation" && keyMap}
-      <button class="stage-button" onclick={deleteFrame} disabled={animation.frames.length <= 1}>Delete frame</button>
-      <button class="stage-button" onclick={() => preset("scanner")}>Preset: scanner</button>
-      <button class="stage-button" onclick={() => preset("rows")}>Preset: rainbow rows</button>
+      <button class="stage-button" onclick={deleteFrame} disabled={animation.frames.length <= 1}>{t("Delete frame")}</button>
+      <button class="stage-button" onclick={() => preset("scanner")}>{t("Preset: scanner")}</button>
+      <button class="stage-button" onclick={() => preset("rows")}>{t("Preset: rainbow rows")}</button>
     {:else if current.effect === "freestyle" && keyMap}
-      <button class="stage-button" onclick={() => paintAll(true)}>Fill all</button>
-      <button class="stage-button" onclick={() => paintAll(false)}>Clear all</button>
+      <button class="stage-button" onclick={() => paintAll(true)}>{t("Fill all")}</button>
+      <button class="stage-button" onclick={() => paintAll(false)}>{t("Clear all")}</button>
     {:else}
       <button class="stage-button" onclick={syncOptions} disabled={syncingOptions}>
-        {syncingOptions ? "Syncing…" : "Sync lighting options"}
+        {t(syncingOptions ? "Syncing…" : "Sync lighting options")}
       </button>
     {/if}
   {/snippet}

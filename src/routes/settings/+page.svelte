@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Application settings and Linux-specific setup notes. */
+  import { i18n, t, type Language } from "$lib/i18n.svelte";
   import { onMount } from "svelte";
   import * as api from "$lib/api";
   import Icon from "$lib/components/Icon.svelte";
@@ -40,7 +41,7 @@
     let path: string | null = null;
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
-      const picked = await open({ directory: true, title: "Select the LGHUB folder from ProgramData" });
+      const picked = await open({ directory: true, title: t("Select the LGHUB folder from ProgramData") });
       path = typeof picked === "string" ? picked : null;
     } catch {
       ui.toast("The folder picker needs the desktop app.", "error");
@@ -52,7 +53,7 @@
       lastImport = await api.importGhubProgramData(path);
       ghubCache = await api.getGhubCacheInfo().catch(() => null);
       await artwork.load();
-      ui.toast(`Imported ${lastImport.imported.length} device(s) from G HUB build ${lastImport.buildId}.`, "success", 5000);
+      ui.toast(t("Imported {n} device(s) from G HUB build {build}.", { n: lastImport.imported.length, build: lastImport.buildId }), "success", 5000);
     } catch (e) {
       ui.toast(api.errorMessage(e), "error", 8000);
     } finally {
@@ -66,7 +67,7 @@
     let path: string | null = null;
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
-      const picked = await open({ title: "Select G HUB's settings.db", filters: [{ name: "settings.db", extensions: ["db"] }] });
+      const picked = await open({ title: t("Select G HUB's settings.db"), filters: [{ name: "settings.db", extensions: ["db"] }] });
       path = typeof picked === "string" ? picked : null;
     } catch {
       ui.toast("The file picker needs the desktop app.", "error");
@@ -77,8 +78,8 @@
     try {
       const r = await api.importGhubSettings(path);
       await configStore.load();
-      const skipped = r.skipped.length ? ` ${r.skipped.length} item(s) skipped.` : "";
-      ui.toast(`Imported ${r.profiles.length} profile(s) for ${r.devices.length} device(s).${skipped}`, "success", 6000);
+      const skipped = r.skipped.length ? " " + t("{n} item(s) skipped.", { n: r.skipped.length }) : "";
+      ui.toast(t("Imported {p} profile(s) for {d} device(s).", { p: r.profiles.length, d: r.devices.length }) + skipped, "success", 6000);
       if (r.skipped.length) console.info("G HUB import skipped:", r.skipped);
     } catch (e) {
       ui.toast(api.errorMessage(e), "error", 8000);
@@ -102,7 +103,7 @@
         }
       }
       await artwork.load();
-      if (done) ui.toast(`Fetched artwork for ${done} device(s) from Logitech.`, "success", 4000);
+      if (done) ui.toast(t("Fetched artwork for {n} device(s) from Logitech.", { n: done }), "success", 4000);
     } finally {
       fetching = false;
     }
@@ -133,101 +134,111 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="046d", TAG+="uaccess"`;
 
 <div class="page">
   <header>
-    <h1>Settings</h1>
-    <p>Application-wide options. Per-device settings live on each device's own page.</p>
+    <h1>{t("Settings")}</h1>
+    <p>{t("Application-wide options. Per-device settings live on each device's own page.")}</p>
   </header>
 
   <section class="card panel">
-    <h2 class="section-title">General</h2>
+    <h2 class="section-title">{t("General")}</h2>
+
+    <div class="lang-row">
+      <div>
+        <div class="lang-label">{t("Language")}</div>
+        <div class="lang-desc">{t("Interface language. Automatic follows the system's.")}</div>
+      </div>
+      <select
+        aria-label={t("Language")}
+        value={i18n.choice}
+        onchange={(e) => (i18n.choice = e.currentTarget.value as Language)}
+      >
+        <option value="auto">{t("Automatic (system)")}</option>
+        <option value="en">English</option>
+        <option value="pt-BR">Português (Brasil)</option>
+      </select>
+    </div>
 
     <Toggle
       checked={autostart ?? false}
-      label="Launch at startup"
-      description="Start OpenGHub with your desktop session (an entry in ~/.config/autostart), minimised to the tray so profiles and lighting are applied right away."
+      label={t("Launch at startup")}
+      description={t("Start OpenGHub with your desktop session (an entry in ~/.config/autostart), minimised to the tray so profiles and lighting are applied right away.")}
       onchange={toggleAutostart}
     />
 
     <Toggle
       checked={configStore.settings.startMinimised}
-      label="Start minimised to tray"
-      description="Launch into the system tray instead of opening the window."
+      label={t("Start minimised to tray")}
+      description={t("Launch into the system tray instead of opening the window.")}
       onchange={(v) => save({ startMinimised: v })}
     />
 
     <Toggle
       checked={configStore.settings.showBatteryNotifications}
-      label="Battery notifications"
-      description="Warn when a wireless device drops below 20 %."
+      label={t("Battery notifications")}
+      description={t("Warn when a wireless device drops below 20 %.")}
       onchange={(v) => save({ showBatteryNotifications: v })}
     />
 
     <Toggle
       checked={configStore.settings.autoSwitchProfiles}
-      label="Switch profiles with games"
-      description="Activate a profile bound to a game when it starts, and return to Desktop when it stops."
+      label={t("Switch profiles with games")}
+      description={t("Activate a profile bound to a game when it starts, and return to Desktop when it stops.")}
       onchange={(v) => save({ autoSwitchProfiles: v })}
     />
 
     <Toggle
       checked={configStore.settings.illuminationFollowsProfile}
-      label="Apply lighting on profile switch"
-      description="Push each device's saved lighting when the active profile changes."
+      label={t("Apply lighting on profile switch")}
+      description={t("Push each device's saved lighting when the active profile changes.")}
       onchange={(v) => save({ illuminationFollowsProfile: v })}
     />
   </section>
 
   <section class="card panel">
-    <h2 class="section-title">Battery polling</h2>
+    <h2 class="section-title">{t("Battery polling")}</h2>
     <p class="lede">
-      HID++ round trips wake sleeping wireless devices, so OpenGHub polls slowly. The backend
-      clamps this to a minimum of 15 seconds.
+      {t("HID++ round trips wake sleeping wireless devices, so OpenGHub polls slowly. The backend clamps this to a minimum of 15 seconds.")}
     </p>
     <Slider
       bind:value={pollSeconds}
       min={15}
       max={600}
       step={15}
-      label="Interval"
+      label={t("Interval")}
       suffix=" s"
       onchange={(v) => save({ batteryPollSeconds: v })}
     />
     <button class="ghost" onclick={() => api.readBatteries().catch(() => {})}>
       <Icon name="battery" size={14} />
-      Read batteries now
+      {t("Read batteries now")}
     </button>
   </section>
 
   <section class="card panel">
-    <h2 class="section-title">Linux device access</h2>
+    <h2 class="section-title">{t("Linux device access")}</h2>
     <p class="lede">
-      HID++ needs read/write access to the device's <code>hidraw</code> node. Distributions do
-      not grant that to desktop users by default, which is why devices can show as missing even
-      when they are plugged in.
+      {t("HID++ needs read/write access to the device's")} <code>hidraw</code> {t("node. Distributions do not grant that to desktop users by default, which is why devices can show as missing even when they are plugged in.")}
     </p>
     <pre>{udevRule}</pre>
     <div class="actions">
-      <button class="ghost" onclick={copyRule}><Icon name="pencil" size={14} /> Copy rule</button>
+      <button class="ghost" onclick={copyRule}><Icon name="pencil" size={14} /> {t("Copy rule")}</button>
       <button class="ghost" onclick={() => deviceStore.load(true)}>
-        <Icon name="refresh" size={14} /> Rescan devices
+        <Icon name="refresh" size={14} /> {t("Rescan devices")}
       </button>
     </div>
     <p class="lede small">
-      Save it, then run <code>sudo udevadm control --reload-rules</code> followed by
-      <code>sudo udevadm trigger --action=add --subsystem-match=hidraw</code>, and reconnect the
-      device. The <code>70-</code> prefix matters: systemd's <code>73-seat-late.rules</code> is
-      what turns the <code>uaccess</code> tag into an ACL, so a higher-numbered file is tagged
-      too late to have any effect.
+      {t("Save it, then run")} <code>sudo udevadm control --reload-rules</code> {t("followed by")}
+      <code>sudo udevadm trigger --action=add --subsystem-match=hidraw</code>{t(", and reconnect the device. The")} <code>70-</code> {t("prefix matters: systemd's")} <code>73-seat-late.rules</code> {t("is what turns the")} <code>uaccess</code> {t("tag into an ACL, so a higher-numbered file is tagged too late to have any effect.")}
     </p>
   </section>
 
   <section class="card panel">
-    <h2 class="section-title">Community</h2>
+    <h2 class="section-title">{t("Community")}</h2>
     <p class="lede">
-      Shared profiles are read from a public Git repository — one JSON file per profile plus an
-      <code>index.json</code>. Point this at a fork or mirror if you run your own.
+      {t("Shared profiles are read from a public Git repository — one JSON file per profile plus an")}
+      <code>index.json</code>{t(". Point this at a fork or mirror if you run your own.")}
     </p>
     <label class="text-field">
-      <span>Repository (raw file base URL)</span>
+      <span>{t("Repository (raw file base URL)")}</span>
       <input
         type="url"
         value={configStore.settings.communityRepo}
@@ -237,11 +248,11 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="046d", TAG+="uaccess"`;
       />
     </label>
     <label class="text-field">
-      <span>Your name on shared profiles</span>
+      <span>{t("Your name on shared profiles")}</span>
       <input
         type="text"
         value={configStore.settings.authorName}
-        placeholder="anonymous"
+        placeholder={t("anonymous")}
         maxlength="40"
         onchange={(e) => save({ authorName: e.currentTarget.value.trim() })}
         spellcheck="false"
@@ -250,85 +261,105 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="046d", TAG+="uaccess"`;
   </section>
 
   <section class="card panel">
-    <h2 class="section-title">G HUB data</h2>
+    <h2 class="section-title">{t("G HUB data")}</h2>
     <p class="lede">
-      G HUB stores each device's render, thumbnail and the exact positions of its lighting
-      zones and buttons in a per-device <em>depot</em>. Point OpenGHub at a G HUB installation's
-      <code>C:\ProgramData\LGHUB</code> folder and it imports what is there — and caches the
-      depot index, so any device you connect later is fetched straight from Logitech's CDN the
-      same way G HUB does it.
+      {t("G HUB stores each device's render, thumbnail and the exact positions of its lighting zones and buttons in a per-device")} <em>{t("depot")}</em>{t(". Point OpenGHub at a G HUB installation's")}
+      <code>C:\ProgramData\LGHUB</code> {t("folder and it imports what is there — and caches the depot index, so any device you connect later is fetched straight from Logitech's CDN the same way G HUB does it.")}
     </p>
     {#if ghubCache}
       <dl class="facts">
-        <div><dt>Build</dt><dd>{ghubCache.buildId} · {ghubCache.version}</dd></div>
-        <div><dt>Depots indexed</dt><dd>{ghubCache.depots}</dd></div>
-        <div><dt>Devices known</dt><dd>{ghubCache.deviceDefinitions}</dd></div>
+        <div><dt>{t("Build")}</dt><dd>{ghubCache.buildId} · {ghubCache.version}</dd></div>
+        <div><dt>{t("Depots indexed")}</dt><dd>{ghubCache.depots}</dd></div>
+        <div><dt>{t("Devices known")}</dt><dd>{ghubCache.deviceDefinitions}</dd></div>
       </dl>
     {:else}
-      <p class="lede small">No G HUB data imported yet — automatic fetching is unavailable until then.</p>
+      <p class="lede small">{t("No G HUB data imported yet — automatic fetching is unavailable until then.")}</p>
     {/if}
     <div class="actions">
       <button class="ghost" onclick={importGhub} disabled={importing}>
         <Icon name="chip" size={14} />
-        {importing ? "Importing…" : "Import from G HUB folder"}
+        {t(importing ? "Importing…" : "Import from G HUB folder")}
       </button>
       <button class="ghost" onclick={fetchAll} disabled={fetching || !ghubCache}>
         <Icon name="refresh" size={14} />
-        {fetching ? "Fetching…" : "Fetch artwork for connected devices"}
+        {t(fetching ? "Fetching…" : "Fetch artwork for connected devices")}
       </button>
       <button class="ghost" onclick={importSettingsDb} disabled={importingSettings}>
         <Icon name="profile" size={14} />
-        {importingSettings ? "Importing…" : "Import profiles from settings.db"}
+        {t(importingSettings ? "Importing…" : "Import profiles from settings.db")}
       </button>
     </div>
     <p class="lede small">
-      <code>settings.db</code> lives in <code>%LOCALAPPDATA%\LGHUB</code> on Windows. Its DPI
-      ladder and shift, report rate, per-zone lighting and button assignments are imported for
-      the connected devices; game profiles are bound to the same application ids.
+      <code>settings.db</code> {t("lives in")} <code>%LOCALAPPDATA%\LGHUB</code> {t("on Windows. Its DPI ladder and shift, report rate, per-zone lighting and button assignments are imported for the connected devices; game profiles are bound to the same application ids.")}
     </p>
     {#if lastImport}
       <p class="lede small">
-        Imported: {lastImport.imported.map((d) => d.displayName).join(", ") || "nothing new"}.
+        {t("Imported:")} {lastImport.imported.map((d) => d.displayName).join(", ") || "nothing new"}.
       </p>
     {/if}
     <Toggle
       checked={configStore.settings.autoFetchArtwork}
-      label="Fetch artwork automatically"
-      description="Download a device's depot from Logitech the first time it is seen, as G HUB does."
+      label={t("Fetch artwork automatically")}
+      description={t("Download a device's depot from Logitech the first time it is seen, as G HUB does.")}
       onchange={(v) => save({ autoFetchArtwork: v })}
     />
   </section>
 
   <section class="card panel">
-    <h2 class="section-title">Device artwork</h2>
+    <h2 class="section-title">{t("Device artwork")}</h2>
     <p class="lede">
-      OpenGHub ships drawings rather than photos — Logitech's product renders are their
-      copyright, so none are bundled. Drop an image named after the product id into the
-      folder below and it replaces the drawing on that device's card.
+      {t("OpenGHub ships drawings rather than photos — Logitech's product renders are their copyright, so none are bundled. Drop an image named after the product id into the folder below and it replaces the drawing on that device's card.")}
     </p>
-    <pre>{artwork.dir || "…"}/&lt;product-id&gt;.png     e.g. c08d.png</pre>
+    <pre>{artwork.dir || "…"}/&lt;{t("product-id")}&gt;.png     {t("e.g.")} c08d.png</pre>
     <p class="lede">
-      <code>scripts/fetch-artwork.sh</code> fills it in for the devices attached to this
-      machine. Currently {Object.keys(artwork.images).length} image(s) loaded.
+      <code>scripts/fetch-artwork.sh</code> {t("fills it in for the devices attached to this machine. Currently")} {Object.keys(artwork.images).length} {t("image(s) loaded.")}
     </p>
     <button class="ghost" onclick={() => artwork.load()}>
       <Icon name="refresh" size={14} />
-      Rescan artwork
+      {t("Rescan artwork")}
     </button>
   </section>
 
   <section class="card panel">
-    <h2 class="section-title">About</h2>
+    <h2 class="section-title">{t("About")}</h2>
     <dl class="facts">
-      <div><dt>Config file</dt><dd><code>{configPath}</code></dd></div>
-      <div><dt>Devices detected</dt><dd>{deviceStore.devices.length}</dd></div>
-      <div><dt>Mode</dt><dd>{deviceStore.demo ? "Demo devices" : "Live hardware"}</dd></div>
-      <div><dt>Runtime</dt><dd>{api.isTauri ? "Tauri" : "Browser (mock backend)"}</dd></div>
+      <div><dt>{t("Config file")}</dt><dd><code>{configPath}</code></dd></div>
+      <div><dt>{t("Devices detected")}</dt><dd>{deviceStore.devices.length}</dd></div>
+      <div><dt>{t("Mode")}</dt><dd>{t(deviceStore.demo ? "Demo devices" : "Live hardware")}</dd></div>
+      <div><dt>{t("Runtime")}</dt><dd>{t(api.isTauri ? "Tauri" : "Browser (mock backend)")}</dd></div>
     </dl>
   </section>
 </div>
 
 <style>
+  .lang-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .lang-label {
+    font-size: 13.5px;
+  }
+
+  .lang-desc {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text-dim);
+    max-width: 52ch;
+  }
+
+  .lang-row select {
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2, transparent);
+    color: inherit;
+    font-size: 13px;
+  }
+
   .page {
     max-width: 880px;
     margin: 0 auto;

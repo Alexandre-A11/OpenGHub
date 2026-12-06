@@ -5,6 +5,7 @@
    * come from an open Git repository (settable in Settings); nothing is
    * written to a device from here.
    */
+  import { t } from "$lib/i18n.svelte";
   import { onMount } from "svelte";
   import * as api from "$lib/api";
   import CommunityCard from "$lib/components/CommunityCard.svelte";
@@ -78,38 +79,38 @@
 <div class="page">
   <label class="search">
     <Icon name="search" size={17} />
-    <input type="text" placeholder="Search" bind:value={search} spellcheck="false" />
+    <input type="text" placeholder={t("Search")} bind:value={search} spellcheck="false" />
   </label>
 
   {#if error}
     <div class="notice">
       <Icon name="alert" size={16} />
       <div>
-        <strong>Could not reach the community repository.</strong>
+        <strong>{t("Could not reach the community repository.")}</strong>
         {error}
-        <span class="dim">Repository: {configStore.settings.communityRepo || "(default)"} — change it in Settings.</span>
+        <span class="dim">{t("Repository:")} {configStore.settings.communityRepo || "(default)"} {t("— change it in Settings.")}</span>
       </div>
-      <button class="ghost" onclick={() => load(true)}>Retry</button>
+      <button class="ghost" onclick={() => load(true)}>{t("Retry")}</button>
     </div>
   {:else if loading}
-    <p class="dim center">Loading…</p>
+    <p class="dim center">{t("Loading…")}</p>
   {:else if entries.length === 0}
-    <p class="dim center">The repository has no profiles yet. Share one from Profiles → ⋮ → Share.</p>
+    <p class="dim center">{t("The repository has no profiles yet. Share one from Profiles → ⋮ → Share.")}</p>
   {:else}
     {#each sections as section (section.id)}
       <section class="section">
         <header>
-          <h2>{section.title}</h2>
+          <h2>{t(section.title)}</h2>
           {#if section.items.length > 0}
             <div class="section-tools">
               <button class="view-all" onclick={() => (expanded = { ...expanded, [section.id]: !expanded[section.id] })}>
-                {expanded[section.id] ? "Show less" : "View all"}
+                {t(expanded[section.id] ? "Show less" : "View all")}
               </button>
               {#if !expanded[section.id]}
-                <button class="arrow" onclick={() => scroll(section.id, -1)} aria-label="Scroll left">
+                <button class="arrow" onclick={() => scroll(section.id, -1)} aria-label={t("Scroll left")}>
                   <Icon name="chevronLeft" size={18} />
                 </button>
-                <button class="arrow" onclick={() => scroll(section.id, 1)} aria-label="Scroll right">
+                <button class="arrow" onclick={() => scroll(section.id, 1)} aria-label={t("Scroll right")}>
                   <Icon name="chevronRight" size={18} />
                 </button>
               {/if}
@@ -118,7 +119,7 @@
         </header>
 
         {#if section.items.length === 0}
-          <p class="dim">No profiles match “{search}”.</p>
+          <p class="dim">{t("No profiles match “")}{search}”.</p>
         {:else}
           <div class="row" class:wrap={expanded[section.id]} bind:this={rows[section.id]}>
             {#each section.items as e (e.id)}

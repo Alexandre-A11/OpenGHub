@@ -4,6 +4,7 @@
    * with the profile-switching controls beneath it, and a grid of poster
    * cards on the right. Each card is a game (or the Desktop) with its profile.
    */
+  import { t } from "$lib/i18n.svelte";
   import * as api from "$lib/api";
   import DeviceArt from "$lib/components/DeviceArt.svelte";
   import GamePicker from "$lib/components/GamePicker.svelte";
@@ -69,14 +70,14 @@
     adding = false;
     if (!app) return;
     if (profiles.some((p) => p.applicationId === app.id)) {
-      ui.toast(`${app.name} is already added.`, "info");
+      ui.toast(t("{name} is already added.", { name: app.name }), "info");
       return;
     }
     try {
       await configStore.createProfile("Default", "game");
       const created = configStore.profiles.find((p) => p.id === configStore.activeProfileId);
       if (created) await configStore.bindApplication(created.id, app.id);
-      ui.toast(`Added ${app.name}.`, "success", 2500);
+      ui.toast(t("Added {name}.", { name: app.name }), "success", 2500);
     } catch (e) {
       ui.toast(api.errorMessage(e), "error");
     }
@@ -109,7 +110,7 @@
     menuFor = null;
     try {
       await configStore.duplicateProfile(p.id);
-      ui.toast(`Duplicated ${displayName(p)}.`, "success", 2500);
+      ui.toast(t("Duplicated {name}.", { name: displayName(p) }), "success", 2500);
     } catch (e) {
       ui.toast(api.errorMessage(e), "error");
     }
@@ -128,7 +129,7 @@
     menuFor = null;
     try {
       await configStore.removeProfile(p.id);
-      ui.toast(`Removed ${displayName(p)}.`, "success", 2500);
+      ui.toast(t("Removed {name}.", { name: displayName(p) }), "success", 2500);
     } catch (e) {
       ui.toast(api.errorMessage(e), "error");
     }
@@ -150,7 +151,7 @@
     try {
       const { save: saveDialog } = await import("@tauri-apps/plugin-dialog");
       const picked = await saveDialog({
-        title: "Share profile",
+        title: t("Share profile"),
         defaultPath: `${displayName(p).toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${device.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`,
         filters: [{ name: "OpenGHub profile", extensions: ["json"] }],
       });
@@ -163,7 +164,7 @@
     try {
       const json = await api.exportProfile(p.id, device.id, "");
       await api.writeTextFile(path, json);
-      ui.toast(`Saved. Add it to the community repository with a pull request.`, "success", 6000);
+      ui.toast("Saved. Add it to the community repository with a pull request.", "success", 6000);
     } catch (e) {
       ui.toast(api.errorMessage(e), "error", 7000);
     }
@@ -186,10 +187,10 @@
 
 <div class="page">
   <aside class="rail">
-    <nav class="filters" aria-label="Filter">
+    <nav class="filters" aria-label={t("Filter")}>
       {#each [["all", "All"], ["active", "Active"], ["disabled", "Disabled"]] as [id, label] (id)}
         <button class="filter" class:active={filter === id} onclick={() => (filter = id as Filter)}>
-          <span>{label}</span>
+          <span>{t(label)}</span>
           {#if filter === id}<span class="count">{counts[id as Filter]}</span>{/if}
         </button>
       {/each}
@@ -197,8 +198,8 @@
 
     <div class="switching">
       <h2>
-        Profile Switching
-        <span class="info" title="Switch to a game's profile automatically when it is detected running.">
+        {t("Profile Switching")}
+        <span class="info" title={t("Switch to a game's profile automatically when it is detected running.")}>
           <Icon name="info" size={15} />
         </span>
       </h2>
@@ -209,11 +210,11 @@
           checked={configStore.settings.autoSwitchProfiles}
           onchange={(e) => save({ autoSwitchProfiles: e.currentTarget.checked })}
         />
-        <span>Enable profile switching</span>
+        <span>{t("Enable profile switching")}</span>
       </label>
 
       <div class="field">
-        <span class="field-label">Select persistent profile</span>
+        <span class="field-label">{t("Select persistent profile")}</span>
         <div class="select">
           <select
             value={configStore.settings.persistentProfile}
@@ -232,21 +233,19 @@
   <section class="main">
     <header class="head">
       <div class="head-text">
-        <h1>All Games & Apps</h1>
+        <h1>{t("All Games & Apps")}</h1>
         <p>
-          Select a game or app to manage its profiles, macros and integrations. Disabling a game
-          or app will prevent its profiles from becoming active. Deleting a game or app will
-          remove it and its associated profiles and macros from OpenGHub.
+          {t("Select a game or app to manage its profiles, macros and integrations. Disabling a game or app will prevent its profiles from becoming active. Deleting a game or app will remove it and its associated profiles and macros from OpenGHub.")}
         </p>
       </div>
       <div class="head-actions">
         <label class="search">
           <Icon name="search" size={16} />
-          <input type="text" placeholder="Search" bind:value={search} spellcheck="false" />
+          <input type="text" placeholder={t("Search")} bind:value={search} spellcheck="false" />
         </label>
         <button class="add" onclick={() => (adding = true)}>
           <Icon name="plus" size={16} strokeWidth={2.2} />
-          Add games & apps
+          {t("Add games & apps")}
         </button>
       </div>
     </header>
@@ -315,10 +314,10 @@
 
           <div class="foot">
             {#if p.id === "default"}
-              <span class="badge" title="Persistent profile"><Icon name="profile" size={18} /></span>
+              <span class="badge" title={t("Persistent profile")}><Icon name="profile" size={18} /></span>
               <button
                 class="kebab"
-                aria-label="More"
+                aria-label={t("More")}
                 onclick={(e) => {
                   e.stopPropagation();
                   menuFor = menuFor === p.id ? null : p.id;
@@ -330,19 +329,19 @@
               </button>
               {#if menuFor === p.id}
                 <div class="menu" role="menu">
-                  <button role="menuitem" onclick={(e) => { e.stopPropagation(); startRename(p); }}>Rename…</button>
-                  <button role="menuitem" onclick={(e) => { e.stopPropagation(); duplicate(p); }}>Duplicate</button>
+                  <button role="menuitem" onclick={(e) => { e.stopPropagation(); startRename(p); }}>{t("Rename…")}</button>
+                  <button role="menuitem" onclick={(e) => { e.stopPropagation(); duplicate(p); }}>{t("Duplicate")}</button>
                   <button role="menuitem" onclick={(e) => { e.stopPropagation(); openScripting(p); }}>
-                    Scripting…{#if p.script}<span class="dot" title="Has a script"></span>{/if}
+                    {t("Scripting…")}{#if p.script}<span class="dot" title={t("Has a script")}></span>{/if}
                   </button>
-                  <button role="menuitem" onclick={(e) => { e.stopPropagation(); share(p); }}>Share…</button>
+                  <button role="menuitem" onclick={(e) => { e.stopPropagation(); share(p); }}>{t("Share…")}</button>
                 </div>
               {/if}
             {:else}
-              <span class="state">{p.disabled ? "Disabled" : ""}</span>
+              <span class="state">{t(p.disabled ? "Disabled" : "")}</span>
               <button
                 class="kebab"
-                aria-label="More"
+                aria-label={t("More")}
                 onclick={(e) => {
                   e.stopPropagation();
                   menuFor = menuFor === p.id ? null : p.id;
@@ -354,19 +353,19 @@
               </button>
               {#if menuFor === p.id}
                 <div class="menu" role="menu">
-                  <button role="menuitem" onclick={(e) => { e.stopPropagation(); startRename(p); }}>Rename…</button>
-                  <button role="menuitem" onclick={(e) => { e.stopPropagation(); duplicate(p); }}>Duplicate</button>
+                  <button role="menuitem" onclick={(e) => { e.stopPropagation(); startRename(p); }}>{t("Rename…")}</button>
+                  <button role="menuitem" onclick={(e) => { e.stopPropagation(); duplicate(p); }}>{t("Duplicate")}</button>
                   <button role="menuitem" onclick={(e) => { e.stopPropagation(); openScripting(p); }}>
-                    Scripting…{#if p.script}<span class="dot" title="Has a script"></span>{/if}
+                    {t("Scripting…")}{#if p.script}<span class="dot" title={t("Has a script")}></span>{/if}
                   </button>
                   <button role="menuitem" onclick={(e) => { e.stopPropagation(); share(p); }}>
-                    Share…
+                    {t("Share…")}
                   </button>
                   <button role="menuitem" onclick={(e) => { e.stopPropagation(); toggleDisabled(p); }}>
-                    {p.disabled ? "Enable" : "Disable"}
+                    {t(p.disabled ? "Enable" : "Disable")}
                   </button>
                   <button role="menuitem" class="danger" onclick={(e) => { e.stopPropagation(); remove(p); }}>
-                    Delete
+                    {t("Delete")}
                   </button>
                 </div>
               {/if}
@@ -375,7 +374,7 @@
         </div>
       {:else}
         <p class="empty">
-          {#if search}No games match “{search}”.{:else}Nothing here yet.{/if}
+          {#if search}{t("No games match “")}{search}”.{:else}{t("Nothing here yet.")}{/if}
         </p>
       {/each}
     </div>

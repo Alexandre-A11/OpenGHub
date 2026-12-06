@@ -123,6 +123,7 @@
       onchange?.(value);
     }
   }
+  import { t } from "$lib/i18n.svelte";
 </script>
 
 <div class="picker">
@@ -131,7 +132,7 @@
     class="field"
     bind:this={field}
     role="application"
-    aria-label="Saturation and brightness"
+    aria-label={t("Saturation and brightness")}
     style="--hue: {hsv[0]}"
     onpointerdown={onFieldPointerDown}
     onpointermove={onFieldPointerMove}
@@ -146,7 +147,7 @@
     max="359"
     step="1"
     value={hsv[0]}
-    aria-label="Hue"
+    aria-label={t("Hue")}
     oninput={(e) => {
       hsv = [Number(e.currentTarget.value), hsv[1], hsv[2]];
       commit();
@@ -161,7 +162,7 @@
       value={value.toUpperCase()}
       spellcheck="false"
       maxlength="7"
-      aria-label="Hex colour"
+      aria-label={t("Hex colour")}
       onchange={(e) => setHex(e.currentTarget.value)}
     />
   </div>

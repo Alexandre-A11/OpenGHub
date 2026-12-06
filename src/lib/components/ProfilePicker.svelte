@@ -3,6 +3,7 @@
    * The profile pill in the top bar. G HUB keys every setting on the active
    * application profile, so this is the most prominent control in the chrome.
    */
+  import { t } from "$lib/i18n.svelte";
   import { configStore } from "$lib/stores/config.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import Icon from "./Icon.svelte";
@@ -32,7 +33,7 @@
 <div class="picker" bind:this={root}>
   <button class="pill" class:open={ui.profilePickerOpen} onclick={toggle}>
     <span class="badge"><Icon name="profile" size={13} /></span>
-    <span class="label">{active?.name ?? "Desktop: Default"}</span>
+    <span class="label">{active?.name ?? t("Desktop: Default")}</span>
     <span class="chev" class:flipped={ui.profilePickerOpen}>
       <Icon name="chevronDown" size={15} />
     </span>
@@ -40,7 +41,7 @@
 
   {#if ui.profilePickerOpen}
     <div class="menu">
-      <div class="menu-head">Profiles</div>
+      <div class="menu-head">{t("Profiles")}</div>
       {#each configStore.profiles as profile (profile.id)}
         <button
           class="item"
@@ -56,7 +57,7 @@
       {/each}
       <a class="item manage" href="/profiles" onclick={() => (ui.profilePickerOpen = false)}>
         <Icon name="gear" size={14} />
-        <span>Manage profiles</span>
+        <span>{t("Manage profiles")}</span>
       </a>
     </div>
   {/if}
