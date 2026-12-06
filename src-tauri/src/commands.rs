@@ -334,6 +334,10 @@ pub struct AulaLightingPayload {
     pub color: Option<String>,
     pub max_brightness: u8,
     pub max_speed: u8,
+    /// The keys as drawn, for the per-key painter.
+    pub layout: Vec<Vec<crate::aula::KeyInfo>>,
+    /// The active profile's per-key colours, by LED index.
+    pub keys: crate::aula::KeyColours,
 }
 
 /// The app's palette for an AULA keyboard with `request`'s colour in slot 0
@@ -348,8 +352,17 @@ pub(crate) fn aula_palette_with(cfg: &crate::profiles::Config, device_id: &str, 
 
 /// Whether the keyboard already shows `request`, so a profile switch need
 /// not write its flash again.
-pub(crate) fn aula_shows(current: Option<&crate::aula::Lighting>, request: &crate::aula::LightingRequest, palette: &crate::aula::Palette) -> bool {
+///
+/// Key colours cannot be read from the board, so the per-key effect counts as
+/// shown only when the same colours were sent since the board was plugged in.
+pub(crate) fn aula_shows(current: Option<&crate::aula::Lighting>, request: &crate::aula::LightingRequest, palette: &crate::aula::Palette, sent_keys: Option<&crate::aula::KeyColours>) -> bool {
     let Some(cur) = current else { return false };
+    if request.effect == crate::aula::EFFECT_CUSTOM {
+        return cur.effect == request.effect
+            && request.brightness.is_none_or(|b| b == cur.brightness)
+            && request.keys.is_some()
+            && request.keys.as_ref() == sent_keys;
+    }
     let colour = palette.get(&cur.effect).copied().unwrap_or(crate::aula::DEFAULT_PALETTE)[cur.color_slot as usize % crate::aula::PALETTE_SLOTS];
     cur.effect == request.effect
         && request.brightness.is_none_or(|b| b == cur.brightness)
@@ -361,7 +374,9 @@ pub(crate) fn aula_shows(current: Option<&crate::aula::Lighting>, request: &crat
 fn aula_payload(store: &Store, device_id: &str, lighting: crate::aula::Lighting) -> AulaLightingPayload {
     let palette = store.get().settings.aula_palettes.get(device_id).cloned().unwrap_or_default();
     let colours = palette.get(&lighting.effect).copied().unwrap_or(crate::aula::DEFAULT_PALETTE);
-    let color = (!lighting.rainbow && lighting.effect != 0).then(|| {
+    let keys = store.get().device_setting(device_id, |d| d.aula_lighting.as_ref().and_then(|l| l.keys.clone())).unwrap_or_default();
+    let per_key = lighting.effect == crate::aula::EFFECT_CUSTOM;
+    let color = (!lighting.rainbow && lighting.effect != 0 && !per_key).then(|| {
         let [r, g, b] = colours[lighting.color_slot as usize % crate::aula::PALETTE_SLOTS];
         format!("#{r:02x}{g:02x}{b:02x}")
     });
@@ -371,6 +386,8 @@ fn aula_payload(store: &Store, device_id: &str, lighting: crate::aula::Lighting)
         color,
         max_brightness: crate::aula::MAX_BRIGHTNESS,
         max_speed: crate::aula::MAX_SPEED,
+        layout: crate::aula::key_layout(),
+        keys,
     }
 }
 
@@ -408,11 +425,17 @@ pub async fn aula_set_lighting(
             palette.get(&lighting.effect).copied().unwrap_or(crate::aula::DEFAULT_PALETTE)
                 [lighting.color_slot as usize % crate::aula::PALETTE_SLOTS]
         }),
+        keys: request.keys.clone(),
     };
     let id = device_id.clone();
     store.update(|c| {
         c.settings.aula_palettes.insert(id.clone(), palette);
-        c.set_device_setting(&id, |d| d.aula_lighting = Some(full));
+        // The painted keys stay with the profile while another effect runs,
+        // so picking the per-key effect again brings them back.
+        c.set_device_setting(&id, |d| {
+            let keys = full.keys.clone().or_else(|| d.aula_lighting.as_ref().and_then(|l| l.keys.clone()));
+            d.aula_lighting = Some(crate::aula::LightingRequest { keys, ..full });
+        });
     })?;
     emit_device_update(&app, &manager, &device_id);
     Ok(aula_payload(&store, &device_id, lighting))
@@ -2000,15 +2023,22 @@ mod tests {
     fn an_aula_profile_switch_skips_the_write_when_the_board_already_matches() {
         use crate::aula::{Lighting, LightingRequest};
         let cfg = crate::profiles::Config::default();
-        let req = LightingRequest { effect: 3, brightness: Some(4), speed: Some(2), color: Some([10, 20, 30]), rainbow: false };
+        let req = LightingRequest { effect: 3, brightness: Some(4), speed: Some(2), color: Some([10, 20, 30]), rainbow: false, keys: None };
         let palette = aula_palette_with(&cfg, "k", &req);
         let board = Lighting { effect: 3, brightness: 4, speed: 2, rainbow: false, color_slot: 0 };
-        assert!(aula_shows(Some(&board), &req, &palette));
-        assert!(!aula_shows(Some(&Lighting { brightness: 5, ..board.clone() }), &req, &palette));
-        assert!(!aula_shows(Some(&Lighting { effect: 4, ..board.clone() }), &req, &palette));
+        assert!(aula_shows(Some(&board), &req, &palette, None));
+        assert!(!aula_shows(Some(&Lighting { brightness: 5, ..board.clone() }), &req, &palette, None));
+        assert!(!aula_shows(Some(&Lighting { effect: 4, ..board.clone() }), &req, &palette, None));
         let other_colour = LightingRequest { color: Some([1, 2, 3]), ..req.clone() };
-        assert!(!aula_shows(Some(&board), &other_colour, &aula_palette_with(&cfg, "k", &req)));
-        assert!(!aula_shows(None, &req, &palette), "unknown board state is written");
+        assert!(!aula_shows(Some(&board), &other_colour, &aula_palette_with(&cfg, "k", &req), None));
+        assert!(!aula_shows(None, &req, &palette, None), "unknown board state is written");
+        // Per key: the board cannot report the colours, so only what was sent counts.
+        let keys = crate::aula::KeyColours::from([(0, [1, 2, 3])]);
+        let per_key = LightingRequest { effect: crate::aula::EFFECT_CUSTOM, brightness: Some(4), keys: Some(keys.clone()), ..Default::default() };
+        let shows_per_key = Lighting { effect: crate::aula::EFFECT_CUSTOM, ..board.clone() };
+        assert!(aula_shows(Some(&shows_per_key), &per_key, &palette, Some(&keys)));
+        assert!(!aula_shows(Some(&shows_per_key), &per_key, &palette, None), "not sent since plugged in");
+        assert!(!aula_shows(Some(&shows_per_key), &per_key, &palette, Some(&crate::aula::KeyColours::new())));
     }
 
     #[test]

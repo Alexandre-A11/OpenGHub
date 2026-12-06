@@ -6,6 +6,10 @@
    * and survives without the app. Colour picks are debounced: each write
    * lands in the board's non-volatile memory, so a drag must not become
    * dozens of writes.
+   *
+   * The Per key tab (effect 21) shows a keyboard to paint: click or drag over keys
+   * with the brush colour. The colours go to the board as one frame after the
+   * painting pauses; frames sent back to back blank the board.
    */
   import * as api from "$lib/api";
   import { hexToRgb } from "$lib/components/ColorPicker.svelte";
@@ -14,12 +18,14 @@
   import Slider from "$lib/components/Slider.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
   import { ui } from "$lib/stores/ui.svelte";
-  import type { AulaLightingPayload, AulaLightingRequest, Device } from "$lib/types";
+  import type { AulaKeyColours, AulaLightingPayload, AulaLightingRequest, Device } from "$lib/types";
 
   interface Props {
     device: Device;
+    /** The Lighting tab (firmware effects) or the Per key tab (painting). */
+    mode: "effects" | "perkey";
   }
-  let { device }: Props = $props();
+  let { device, mode }: Props = $props();
 
   let data = $state<AulaLightingPayload | null>(null);
   let error = $state<string | null>(null);
@@ -28,10 +34,20 @@
   let speed = $state(0);
   let color = $state("#ff0000");
   let colorTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Per-key painting: the colours on screen, and whether a drag is going on. */
+  let keys = $state<AulaKeyColours>({});
+  let painting = $state(false);
+  let keysTimer: ReturnType<typeof setTimeout> | undefined;
 
+  const PER_KEY = 21;
   const activeEffect = $derived(data?.effects.find((e) => e.id === data?.lighting.effect) ?? null);
-  /** Effect 21 is the per-key mode, which this page shows but cannot set yet. */
-  const custom = $derived(data?.lighting.effect === 21);
+  const custom = $derived(data?.lighting.effect === PER_KEY);
+  const effects = $derived((data?.effects ?? []).filter((e) => e.id !== PER_KEY));
+  const allLeds = $derived((data?.layout ?? []).flat().flatMap((k) => (k.led === null ? [] : [k.led])));
+
+  function rgbToHex([r, g, b]: [number, number, number]) {
+    return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+  }
   const off = $derived(data?.lighting.effect === 0);
 
   function take(payload: AulaLightingPayload) {
@@ -39,6 +55,7 @@
     brightness = payload.lighting.brightness;
     speed = payload.lighting.speed;
     if (payload.color) color = payload.color;
+    if (!keysTimer) keys = { ...payload.keys };
     error = null;
   }
 
@@ -54,7 +71,10 @@
     if (!data) return;
     busy = true;
     try {
-      take(await api.aulaSetLighting(device.id, { effect: data.lighting.effect, ...change }));
+      const effect = change.effect ?? data.lighting.effect;
+      // The per-key effect always travels with its colours.
+      const extra = effect === PER_KEY && !change.keys ? { keys: $state.snapshot(keys) } : {};
+      take(await api.aulaSetLighting(device.id, { effect: data.lighting.effect, ...extra, ...change }));
     } catch (e) {
       ui.toast(api.errorMessage(e), "error");
       await load();
@@ -64,7 +84,34 @@
   }
 
   function pickEffect(id: number) {
+    // Nothing painted yet: start from the brush colour on every key, not a dark board.
+    if (id === PER_KEY && Object.keys(keys).length === 0) fill(color, false);
     void send({ effect: id });
+  }
+
+  /** Sends the painted keys once painting pauses. */
+  function queueKeys() {
+    clearTimeout(keysTimer);
+    keysTimer = setTimeout(() => {
+      keysTimer = undefined;
+      void send({ effect: PER_KEY, keys: $state.snapshot(keys) });
+    }, 500);
+  }
+
+  function paint(led: number | null) {
+    if (led === null || busy) return;
+    const rgb = hexToRgb(color);
+    const cur = keys[led];
+    if (cur && cur[0] === rgb[0] && cur[1] === rgb[1] && cur[2] === rgb[2]) return;
+    keys[led] = rgb;
+    queueKeys();
+  }
+
+  function fill(hex: string | null, send = true) {
+    const next: AulaKeyColours = {};
+    if (hex) for (const led of allLeds) next[led] = hexToRgb(hex);
+    keys = next;
+    if (send) queueKeys();
   }
 
   function pickColor(hex: string) {
@@ -78,12 +125,15 @@
   $effect(() => {
     void device.id;
     void device.aulaLighting;
-    if (!busy) void load();
-    return () => clearTimeout(colorTimer);
+    if (!busy && !keysTimer) void load();
+    return () => {
+      clearTimeout(colorTimer);
+      clearTimeout(keysTimer);
+    };
   });
 </script>
 
-<DeviceWorkspace title="LIGHTING">
+<DeviceWorkspace title={mode === "perkey" ? "PER KEY" : "LIGHTING"}>
   {#snippet panel()}
     {#if error}
       <p class="error">{error}</p>
@@ -91,25 +141,46 @@
     {:else if !data}
       <p class="hint">Reading the keyboard…</p>
     {:else}
-      <label class="field">
-        <span class="label">Effect</span>
-        <select value={data.lighting.effect} disabled={busy} onchange={(e) => pickEffect(Number(e.currentTarget.value))}>
-          {#if custom}
-            <option value={21} disabled>Custom (per key)</option>
-          {/if}
-          {#each data.effects as fx (fx.id)}
-            <option value={fx.id}>{fx.name}</option>
-          {/each}
-        </select>
-      </label>
-      {#if custom}
-        <p class="hint">
-          The keyboard is in its per-key mode, set by the vendor app. Pick another effect to change it; per-key colours
-          are not supported here yet.
-        </p>
+      {#if mode === "effects"}
+        <label class="field">
+          <span class="label">Effect</span>
+          <select value={data.lighting.effect} disabled={busy} onchange={(e) => pickEffect(Number(e.currentTarget.value))}>
+            {#if custom}
+              <option value={PER_KEY} disabled>Per key</option>
+            {/if}
+            {#each effects as fx (fx.id)}
+              <option value={fx.id}>{fx.name}</option>
+            {/each}
+          </select>
+        </label>
+        {#if custom}
+          <p class="hint">The keyboard shows the colours from the Per key tab. Pick an effect to switch to it.</p>
+        {/if}
+      {:else if !custom}
+        <p class="hint">The keyboard is running an effect from the Lighting tab. Paint a key, or turn per-key colours on.</p>
+        <button class="wide accent" disabled={busy} onclick={() => pickEffect(PER_KEY)}>Use per-key colours</button>
+      {/if}
+      {#if mode === "perkey"}
+        {#if custom}
+        <Slider
+          label="Brightness"
+          min={0}
+          max={data.maxBrightness}
+          bind:value={brightness}
+          disabled={busy}
+          onchange={(v) => send({ brightness: v })}
+        />
+        {/if}
+        <span class="label">Brush</span>
+        <ColorPicker value={color} onchange={(hex: string) => (color = hex)} />
+        <div class="buttons">
+          <button class="wide" disabled={busy} onclick={() => fill(color)}>Fill all</button>
+          <button class="wide" disabled={busy} onclick={() => fill(null)}>Clear</button>
+        </div>
+        <p class="hint">Click or drag over the keys to paint them. Each profile keeps its own colours.</p>
       {/if}
 
-      {#if !off && !custom}
+      {#if mode === "effects" && !off && !custom}
         <Slider
           label="Brightness"
           min={0}
@@ -146,6 +217,38 @@
   {/snippet}
 
   {#snippet stage()}
+    {#if mode === "perkey" && data}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="stage" onpointerup={() => (painting = false)} onpointerleave={() => (painting = false)}>
+        <div class="board">
+          {#each data.layout as row, r (r)}
+            <div class="krow">
+              {#each row as key, i (i)}
+                {#if key.led === null && key.label === ""}
+                  <span class="gap" style:--w={key.width}></span>
+                {:else}
+                  <button
+                    class="key"
+                    class:dark={key.led === null || !keys[key.led]}
+                    style:--w={key.width}
+                    style:--c={key.led !== null && keys[key.led] ? rgbToHex(keys[key.led]) : "transparent"}
+                    disabled={key.led === null}
+                    title={key.label}
+                    onpointerdown={(e) => {
+                      e.preventDefault();
+                      painting = true;
+                      paint(key.led);
+                    }}
+                    onpointerenter={() => painting && paint(key.led)}
+                  >{key.label}</button>
+                {/if}
+              {/each}
+            </div>
+          {/each}
+        </div>
+        <p class="hint">{custom ? "Per-key colours on" : "Paint a key to switch the keyboard to these colours"}</p>
+      </div>
+    {:else}
     <div class="stage">
       <div class="glow" style:--glow={off ? "transparent" : data?.lighting.rainbow ? "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" : color}></div>
       <p class="name">{device.name}</p>
@@ -153,6 +256,7 @@
         <p class="hint">{activeEffect?.name ?? (custom ? "Custom (per key)" : "Unknown effect")}</p>
       {/if}
     </div>
+    {/if}
   {/snippet}
 </DeviceWorkspace>
 
@@ -206,6 +310,67 @@
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
+  }
+
+  .wide.accent {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .board {
+    --u: clamp(26px, 3.4vw, 46px);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .krow {
+    display: flex;
+    gap: 4px;
+  }
+
+  .gap {
+    width: calc(var(--w) * var(--u) + (var(--w) - 1) * 4px);
+    flex: none;
+  }
+
+  .key {
+    width: calc(var(--w) * var(--u) + (var(--w) - 1) * 4px);
+    height: var(--u);
+    flex: none;
+    padding: 0 2px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--c) 70%, transparent);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent);
+    font-size: 10px;
+    font-weight: 700;
+    overflow: hidden;
+    white-space: nowrap;
+    cursor: crosshair;
+  }
+
+  .key.dark {
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-dimmer);
+  }
+
+  .key:disabled {
+    cursor: default;
+    opacity: 0.5;
   }
 
   .stage {

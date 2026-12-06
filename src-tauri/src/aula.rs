@@ -15,7 +15,8 @@
 //! the same chip that scans the keys. A bad block has stopped boards from
 //! typing until reflashed, so this module only ever writes a block it has just
 //! read from the same keyboard, after checking its `5A A5` signature, and
-//! changes only the lighting bytes whose meaning is known. The 2.4 GHz
+//! changes only the lighting bytes whose meaning is known. Per-key colours
+//! are a separate frame (`0x06`), sent once after the mode is selected. The 2.4 GHz
 //! receiver speaks a different protocol and is not driven here.
 
 use std::time::Duration;
@@ -41,6 +42,18 @@ const CMD_INFO: u8 = 0x82;
 const CMD_READ_CONFIG: u8 = 0x84;
 const CMD_WRITE_CONFIG: u8 = 0x04;
 const CMD_PALETTE: u8 = 0x0a;
+/// Per-key colours: three planes (R, then G, then B) of one byte per LED.
+const CMD_KEY_COLOURS: u8 = 0x06;
+/// LED slots per plane. Both community drivers that run on hardware use 126.
+pub const KEY_SLOTS: usize = 126;
+const KEY_COLOURS_LEN: usize = 3 * KEY_SLOTS;
+/// The per-key mode needs effect 1's speed/slot byte at this value as well;
+/// with only the flag and the effect set, the board goes dark.
+const OFF_PER_KEY_EXTRA: usize = 59;
+const PER_KEY_EXTRA: u8 = 0x47;
+/// The firmware repaints from its config a few hundred milliseconds after a
+/// config write, wiping a colour frame sent in the meantime.
+const CONFIG_SETTLE: Duration = Duration::from_millis(400);
 
 const CONFIG_LEN: usize = 128;
 const PALETTE_LEN: usize = 512;
@@ -60,9 +73,69 @@ const RAINBOW_SLOT: u8 = 7;
 pub const PALETTE_SLOTS: usize = 7;
 /// Effect ids that have a palette entry (`21 * e` in the 512-byte table).
 const PALETTE_EFFECTS: std::ops::RangeInclusive<u8> = 1..=23;
-/// The vendor's per-key effect. Its colour layout is not verified on hardware
-/// yet, so the app can show it but never selects it.
+/// The vendor's per-key effect: each key shows its own colour from the
+/// `0x06` frame.
 pub const EFFECT_CUSTOM: u8 = 21;
+
+/// The F75's keys as drawn, row by row: label, LED index (`None` for the
+/// knob, which has no light) and width in key units. The LED index is the
+/// key-matrix position, column-major: `6 * column + row`.
+pub const LAYOUT: &[&[(&str, Option<u8>, f32)]] = &[
+    &[("Esc", Some(0), 1.0), ("", None, 0.5), ("F1", Some(12), 1.0), ("F2", Some(18), 1.0), ("F3", Some(24), 1.0), ("F4", Some(30), 1.0), ("", None, 0.25),
+      ("F5", Some(36), 1.0), ("F6", Some(42), 1.0), ("F7", Some(48), 1.0), ("F8", Some(54), 1.0), ("", None, 0.25),
+      ("F9", Some(60), 1.0), ("F10", Some(66), 1.0), ("F11", Some(72), 1.0), ("F12", Some(78), 1.0), ("", None, 0.5), ("Knob", None, 1.0)],
+    &[("`", Some(1), 1.0), ("1", Some(7), 1.0), ("2", Some(13), 1.0), ("3", Some(19), 1.0), ("4", Some(25), 1.0), ("5", Some(31), 1.0), ("6", Some(37), 1.0),
+      ("7", Some(43), 1.0), ("8", Some(49), 1.0), ("9", Some(55), 1.0), ("0", Some(61), 1.0), ("-", Some(67), 1.0), ("=", Some(73), 1.0),
+      ("Backspace", Some(79), 2.0), ("Del", Some(85), 1.0)],
+    &[("Tab", Some(2), 1.5), ("Q", Some(8), 1.0), ("W", Some(14), 1.0), ("E", Some(20), 1.0), ("R", Some(26), 1.0), ("T", Some(32), 1.0), ("Y", Some(38), 1.0),
+      ("U", Some(44), 1.0), ("I", Some(50), 1.0), ("O", Some(56), 1.0), ("P", Some(62), 1.0), ("[", Some(68), 1.0), ("]", Some(74), 1.0),
+      ("\\", Some(80), 1.5), ("PgUp", Some(86), 1.0)],
+    &[("Caps", Some(3), 1.75), ("A", Some(9), 1.0), ("S", Some(15), 1.0), ("D", Some(21), 1.0), ("F", Some(27), 1.0), ("G", Some(33), 1.0), ("H", Some(39), 1.0),
+      ("J", Some(45), 1.0), ("K", Some(51), 1.0), ("L", Some(57), 1.0), (";", Some(63), 1.0), ("'", Some(69), 1.0), ("Enter", Some(81), 2.25), ("PgDn", Some(87), 1.0)],
+    &[("Shift", Some(4), 2.25), ("Z", Some(10), 1.0), ("X", Some(16), 1.0), ("C", Some(22), 1.0), ("V", Some(28), 1.0), ("B", Some(34), 1.0), ("N", Some(40), 1.0),
+      ("M", Some(46), 1.0), (",", Some(52), 1.0), (".", Some(58), 1.0), ("/", Some(64), 1.0), ("Shift", Some(70), 1.75), ("Up", Some(82), 1.0), ("End", Some(88), 1.0)],
+    &[("Ctrl", Some(5), 1.25), ("Win", Some(11), 1.25), ("Alt", Some(17), 1.25), ("Space", Some(35), 6.25), ("Fn", Some(53), 1.0), ("Ctrl", Some(59), 1.0),
+      ("", None, 1.0), ("Left", Some(77), 1.0), ("Down", Some(83), 1.0), ("Right", Some(89), 1.0)],
+];
+
+/// Whether `led` is a key with a light.
+pub fn is_key_led(led: u8) -> bool {
+    LAYOUT.iter().flat_map(|row| row.iter()).any(|(_, l, _)| *l == Some(led))
+}
+
+/// Per-key colours by LED index. Keys left out stay dark.
+pub type KeyColours = std::collections::BTreeMap<u8, [u8; 3]>;
+
+/// The `0x06` frame: R plane, G plane, B plane, `KEY_SLOTS` bytes each.
+pub fn key_colours_payload(keys: &KeyColours) -> Result<[u8; KEY_COLOURS_LEN]> {
+    let mut p = [0u8; KEY_COLOURS_LEN];
+    for (&led, &[r, g, b]) in keys {
+        if !is_key_led(led) {
+            return Err(Error::other(format!("{led} is not a key on this keyboard")));
+        }
+        let i = led as usize;
+        p[i] = r;
+        p[KEY_SLOTS + i] = g;
+        p[2 * KEY_SLOTS + i] = b;
+    }
+    Ok(p)
+}
+
+/// One key as the UI draws it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyInfo {
+    pub label: String,
+    pub led: Option<u8>,
+    pub width: f32,
+}
+
+pub fn key_layout() -> Vec<Vec<KeyInfo>> {
+    LAYOUT
+        .iter()
+        .map(|row| row.iter().map(|(l, led, w)| KeyInfo { label: (*l).into(), led: *led, width: *w }).collect())
+        .collect()
+}
 
 /// Firmware effects: hardware id, name, whether it takes a colour.
 pub const EFFECTS: &[(u8, &str, bool)] = &[
@@ -119,7 +192,10 @@ pub struct EffectInfo {
 }
 
 pub fn effect_list() -> Vec<EffectInfo> {
-    EFFECTS.iter().map(|(id, name, color)| EffectInfo { id: *id, name: (*name).into(), color: *color }).collect()
+    let mut list: Vec<EffectInfo> =
+        EFFECTS.iter().map(|(id, name, color)| EffectInfo { id: *id, name: (*name).into(), color: *color }).collect();
+    list.push(EffectInfo { id: EFFECT_CUSTOM, name: "Custom (per key)".into(), color: false });
+    list
 }
 
 /// What the keyboard's lighting is set to, as read from its config block.
@@ -147,6 +223,9 @@ pub struct LightingRequest {
     /// …or cycle colours. Wins over `color`.
     #[serde(default)]
     pub rainbow: bool,
+    /// Per-key colours, for `EFFECT_CUSTOM` (which needs them).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<KeyColours>,
 }
 
 /// A config block that passed the checks, and nothing else.
@@ -195,9 +274,10 @@ impl Config {
     /// The same block with the lighting changed: effect, custom flag and that
     /// effect's brightness/speed/slot bytes. Every other byte is kept.
     pub fn with_lighting(&self, req: &LightingRequest) -> Result<Config> {
-        if effect_name(req.effect).is_none() || req.effect == EFFECT_CUSTOM {
+        if effect_name(req.effect).is_none() {
             return Err(Error::other(format!("unknown keyboard effect {}", req.effect)));
         }
+        let per_key = req.effect == EFFECT_CUSTOM;
         if req.brightness.is_some_and(|b| b > MAX_BRIGHTNESS) {
             return Err(Error::other(format!("brightness is 0-{MAX_BRIGHTNESS}")));
         }
@@ -206,8 +286,11 @@ impl Config {
         }
         let mut out = self.0;
         out[OFF_EFFECT] = req.effect;
-        out[OFF_CUSTOM_FLAG] = 0;
-        if let Some(i) = effect_slot(req.effect) {
+        out[OFF_CUSTOM_FLAG] = per_key as u8;
+        if per_key {
+            out[OFF_PER_KEY_EXTRA] = PER_KEY_EXTRA;
+        }
+        if let Some(i) = effect_slot(req.effect).filter(|_| !per_key) {
             if let Some(b) = req.brightness {
                 out[i] = b;
             }
@@ -221,6 +304,9 @@ impl Config {
                 packed &= 0xf0; // slot 0 carries the requested colour
             }
             out[i + 1] = packed;
+        }
+        if let (true, Some(i), Some(b)) = (per_key, effect_slot(req.effect), req.brightness) {
+            out[i] = b;
         }
         Config::parse(&out)
     }
@@ -264,12 +350,14 @@ fn frame(cmd: u8, page: u8, len: usize, payload: &[u8]) -> [u8; REPORT_LEN] {
 pub struct AulaHandle {
     device: HidDevice,
     pub path: String,
+    /// The key colours last sent: the board cannot report them.
+    sent_keys: parking_lot::Mutex<Option<KeyColours>>,
 }
 
 impl AulaHandle {
     pub fn open(api: &HidApi, path: &str) -> Result<Self> {
         let cpath = std::ffi::CString::new(path).map_err(|_| Error::other("hid path contained a NUL byte"))?;
-        Ok(AulaHandle { device: api.open_path(&cpath)?, path: path.to_string() })
+        Ok(AulaHandle { device: api.open_path(&cpath)?, path: path.to_string(), sent_keys: Default::default() })
     }
 
     /// Read-type command: header out, reply back as a feature report.
@@ -319,13 +407,34 @@ impl AulaHandle {
         Ok(self.read_config()?.lighting())
     }
 
+    /// The key colours this handle last sent, if any.
+    pub fn sent_keys(&self) -> Option<KeyColours> {
+        self.sent_keys.lock().clone()
+    }
+
     /// Read, change the lighting bytes, write back; then the palette when a
     /// colour was asked for. Returns what the keyboard reports afterwards.
+    ///
+    /// The per-key effect also sends the key colours, once, after the
+    /// firmware's repaint from the new config, and never in a loop: repeated
+    /// colour frames blank the board.
     pub fn set_lighting(&self, req: &LightingRequest, palette: &Palette) -> Result<Lighting> {
+        let keys = match (req.effect == EFFECT_CUSTOM, &req.keys) {
+            (true, Some(k)) => Some(key_colours_payload(k)?),
+            (true, None) => return Err(Error::other("the per-key effect needs key colours")),
+            _ => None,
+        };
         let current = self.read_config()?;
         let updated = current.with_lighting(req)?;
         if updated != current {
             self.write(CMD_WRITE_CONFIG, 0, updated.bytes())?;
+            if keys.is_some() {
+                std::thread::sleep(CONFIG_SETTLE);
+            }
+        }
+        if let Some(frame) = keys {
+            self.write(CMD_KEY_COLOURS, 0, &frame)?;
+            *self.sent_keys.lock() = req.keys.clone();
         }
         if req.color.is_some() && !req.rainbow && takes_colour(req.effect) {
             self.write(CMD_PALETTE, 0, &palette_payload(palette))?;
@@ -394,7 +503,7 @@ mod tests {
     #[test]
     fn changes_only_the_lighting_bytes() {
         let cfg = Config::parse(&sample()).unwrap();
-        let req = LightingRequest { effect: 1, brightness: Some(3), speed: Some(1), color: Some([1, 2, 3]), rainbow: false };
+        let req = LightingRequest { effect: 1, brightness: Some(3), speed: Some(1), color: Some([1, 2, 3]), rainbow: false, keys: None };
         let out = cfg.with_lighting(&req).unwrap();
         let (a, b) = (cfg.bytes(), out.bytes());
         let changed: Vec<usize> = (0..CONFIG_LEN).filter(|&i| a[i] != b[i]).collect();
@@ -409,7 +518,6 @@ mod tests {
         let cfg = Config::parse(&sample()).unwrap();
         for req in [
             LightingRequest { effect: 19, ..Default::default() },
-            LightingRequest { effect: EFFECT_CUSTOM, ..Default::default() },
             LightingRequest { effect: 1, brightness: Some(10), ..Default::default() },
             LightingRequest { effect: 1, speed: Some(5), ..Default::default() },
         ] {
@@ -436,6 +544,48 @@ mod tests {
         assert_eq!(&p[42..45], &[0xff, 0x00, 0x00]); // effect 2: defaults
         assert_eq!(&p[21 * 14..21 * 14 + 3], &[0, 0, 0]); // past 13: black
         assert_eq!(&p[506..508], &SIGNATURE);
+    }
+
+    #[test]
+    fn per_key_sets_the_flag_the_effect_and_byte_59_only() {
+        let mut b = sample();
+        b[59] = 0x21;
+        let cfg = Config::parse(&b).unwrap();
+        let req = LightingRequest { effect: EFFECT_CUSTOM, brightness: Some(4), keys: Some(KeyColours::new()), ..Default::default() };
+        let out = cfg.with_lighting(&req).unwrap();
+        let (a, o) = (cfg.bytes(), out.bytes());
+        let changed: Vec<usize> = (0..CONFIG_LEN).filter(|&i| a[i] != o[i]).collect();
+        assert_eq!(changed, vec![9, 10, 59, 98]);
+        assert_eq!((o[9], o[10], o[59], o[98]), (1, 21, 0x47, 4));
+        // Back to an ordinary effect clears the flag.
+        let back = out.with_lighting(&LightingRequest { effect: 1, ..Default::default() }).unwrap();
+        assert_eq!((back.bytes()[9], back.bytes()[10]), (0, 1));
+    }
+
+    #[test]
+    fn key_colours_go_into_three_126_byte_planes() {
+        let keys = KeyColours::from([(0, [0xff, 0, 0]), (7, [0, 0xff, 0]), (89, [1, 2, 3])]);
+        let p = key_colours_payload(&keys).unwrap();
+        assert_eq!(p.len(), 378);
+        assert_eq!(p[0], 0xff);
+        assert_eq!(p[KEY_SLOTS + 7], 0xff);
+        assert_eq!((p[89], p[KEY_SLOTS + 89], p[2 * KEY_SLOTS + 89]), (1, 2, 3));
+        assert_eq!(p.iter().filter(|&&x| x != 0).count(), 5);
+        // Gaps in the matrix and the knob are refused.
+        for bad in [6u8, 84, 90, 125] {
+            assert!(key_colours_payload(&KeyColours::from([(bad, [1, 1, 1])])).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_layout_lists_each_led_once() {
+        let leds: Vec<u8> = LAYOUT.iter().flat_map(|r| r.iter()).filter_map(|(_, l, _)| *l).collect();
+        let mut sorted = leds.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), leds.len());
+        assert_eq!(leds.len(), 80);
+        assert!(leds.iter().all(|&l| (l as usize) < KEY_SLOTS));
     }
 
     #[test]

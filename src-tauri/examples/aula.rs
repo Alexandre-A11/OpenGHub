@@ -5,6 +5,12 @@
 //!
 //!     cargo run --example aula
 //!     cargo run --example aula -- --brightness 5
+//!     cargo run --example aula -- --keytest
+//!
+//! `--keytest` selects the per-key effect and paints three keys, to check the
+//! colour layout: Esc red, 1 green, Tab blue, everything else dark. (With
+//! 128-byte planes instead of 126, Left Ctrl would turn green and Tab stay
+//! dark.) Pick another effect in the app afterwards to go back.
 
 use openghub_lib::aula;
 
@@ -15,6 +21,7 @@ fn main() {
         .position(|a| a == "--brightness")
         .and_then(|i| args.get(i + 1))
         .map(|v| v.parse().expect("--brightness takes 0-9"));
+    let keytest = args.iter().any(|a| a == "--keytest");
     let api = hidapi::HidApi::new().expect("hidapi");
     let paths = aula::enumerate(&api);
     if paths.is_empty() {
@@ -44,6 +51,14 @@ fn main() {
                 }
             }
             Err(e) => println!("  config: {e}"),
+        }
+        if keytest {
+            let keys = aula::KeyColours::from([(0, [0xff, 0, 0]), (7, [0, 0xff, 0]), (2, [0, 0, 0xff])]);
+            let req = aula::LightingRequest { effect: aula::EFFECT_CUSTOM, keys: Some(keys), ..Default::default() };
+            match h.set_lighting(&req, &aula::Palette::new()) {
+                Ok(after) => println!("  per-key test sent; keyboard now reports {after:?}"),
+                Err(e) => println!("  per-key test failed: {e}"),
+            }
         }
         if let Some(b) = brightness {
             let current = match h.lighting() {

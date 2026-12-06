@@ -24,7 +24,9 @@
     {:else if tab === "assignments"}
       <Assignments {device} />
     {:else if tab === "lighting" && device.capabilities.aula}
-      <AulaLighting {device} />
+      <AulaLighting {device} mode="effects" />
+    {:else if tab === "perkey" && device.capabilities.aula}
+      <AulaLighting {device} mode="perkey" />
     {:else if tab === "lighting"}
       <Lighting {device} />
     {:else if tab === "gamemode"}

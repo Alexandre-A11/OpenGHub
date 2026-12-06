@@ -1086,6 +1086,11 @@ impl DeviceManager {
         inner.aula_result(id, lighting)
     }
 
+    /// The key colours last sent to an AULA keyboard (it cannot report them).
+    pub fn aula_sent_keys(&self, id: &str) -> Option<aula::KeyColours> {
+        self.inner.lock().aula.get(id).and_then(|h| h.sent_keys())
+    }
+
     /// Changes an AULA keyboard's lighting (read, check, modify, write).
     pub fn aula_set_lighting(&self, id: &str, req: &aula::LightingRequest, palette: &aula::Palette) -> Result<aula::Lighting> {
         let mut inner = self.inner.lock();

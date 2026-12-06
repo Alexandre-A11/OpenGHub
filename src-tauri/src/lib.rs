@@ -316,7 +316,12 @@ fn device_shortcuts(app: &tauri::AppHandle, snap: &state::DeviceSnapshot) -> tau
     if snap.capabilities.aula {
         if let Some(cur) = &snap.aula_lighting {
             let sub = Submenu::new(app, "Lighting", true)?;
+            let painted = cfg.device_setting(&snap.id, |d| d.aula_lighting.as_ref().and_then(|l| l.keys.clone())).is_some();
             for fx in aula::effect_list() {
+                // The per-key effect needs colours painted on the page first.
+                if fx.id == aula::EFFECT_CUSTOM && !painted {
+                    continue;
+                }
                 sub.append(&item("aula", &fx.id.to_string(), &fx.name, fx.id == cur.effect)?)?;
             }
             out.push(sub);
@@ -377,6 +382,7 @@ fn run_shortcut(app: &tauri::AppHandle, id: &str) {
                     speed: Some(applied.speed),
                     rainbow: applied.rainbow,
                     color: req.color,
+                    keys: req.keys.clone(),
                 };
                 store.update(|c| c.set_device_setting(&device, |d| d.aula_lighting = Some(full))).map_err(|e| e.to_string())
             }),
@@ -992,7 +998,8 @@ pub fn apply_brand_profiles(app: &tauri::AppHandle, only: Option<&[String]>) {
             if snap.capabilities.aula {
                 if let Some(req) = cfg.device_setting(&snap.id, |d| d.aula_lighting.clone()) {
                     let palette = commands::aula_palette_with(&cfg, &snap.id, &req);
-                    if !commands::aula_shows(snap.aula_lighting.as_ref(), &req, &palette) {
+                    let sent = manager.aula_sent_keys(&snap.id);
+                    if !commands::aula_shows(snap.aula_lighting.as_ref(), &req, &palette, sent.as_ref()) {
                         match manager.aula_set_lighting(&snap.id, &req, &palette) {
                             Ok(_) => log::info!("{}: profile lighting applied", snap.id),
                             Err(e) => log::warn!("{}: profile lighting not applied: {e}", snap.id),
