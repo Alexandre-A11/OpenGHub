@@ -67,6 +67,8 @@ export interface Capabilities {
   aula?: boolean;
   /** A JBL Quantum headset, driven through its dongle. */
   jbl?: boolean;
+  /** An AULA keyboard seen through its 2.4 GHz receiver: read-only. */
+  aulaReceiver?: boolean;
 }
 
 export type JblAnc = "off" | "on" | "talkthru";

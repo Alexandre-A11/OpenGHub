@@ -114,6 +114,11 @@ export function tabsFor(device: Device): { id: TabId; label: string; icon: IconN
     tabs.push({ id: "assignments", label: "Assignments", icon: "assignments" });
     return tabs;
   }
+  if (device.capabilities.aulaReceiver) {
+    // Read-only over the radio: one page saying so, with the battery.
+    tabs.push({ id: "settings", label: "Keyboard", icon: "keyboard" });
+    return tabs;
+  }
   if (device.capabilities.jbl) {
     tabs.push({ id: "headset", label: "Headset", icon: "headset" });
     return tabs;
