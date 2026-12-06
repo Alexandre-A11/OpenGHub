@@ -9,11 +9,10 @@
     <style>
       /* Splash screen. Inline and framework-free so it paints with the very
          first frame — the webview would otherwise show a black window until
-         SvelteKit has booted. Two bars turn and *deform* into OpenGHub's mark
-         (SVG path interpolation: the bars are drawn with zero-radius arcs, so
-         they share their command structure with the ring halves), which then
-         breathes until the layout removes the splash (`#splash.done`). It also
-         takes itself away after 10 s, in case boot goes wrong. */
+         SvelteKit has booted. The gear turns into place and the plus appears
+         at its hub, then the mark breathes until the layout removes the splash
+         (`#splash.done`). It also takes itself away after 10 s, in case boot
+         goes wrong. */
       #splash {
         position: fixed;
         inset: 0;
@@ -31,34 +30,29 @@
       }
 
       #splash .mark {
-        width: 118px;
-        height: 118px;
+        width: 112px;
+        height: 112px;
         animation: splash-breathe 1.9s ease-in-out 1.15s infinite;
       }
 
-      /* The pair turns a full circle while it takes shape, so the mark ends
-         upright however far the morph has come. */
       #splash .turn {
-        transform-origin: 50% 50%;
+        transform-origin: 0 0;
         animation: splash-turn 0.95s cubic-bezier(0.65, 0, 0.35, 1) forwards;
       }
 
-      #splash .accent {
-        fill: #1196ff;
-        animation: splash-to-white 0.35s ease 0.75s forwards;
-      }
-
-      #splash .white {
-        fill: #fff;
+      #splash .plus {
+        transform-origin: 0 0;
+        transform: scale(0);
+        animation: splash-plus 0.4s cubic-bezier(0.34, 1.4, 0.64, 1) 0.6s forwards;
       }
 
       @keyframes splash-turn {
-        from { transform: rotate(-150deg); }
+        from { transform: rotate(-135deg); }
         to { transform: rotate(0deg); }
       }
 
-      @keyframes splash-to-white {
-        to { fill: #fff; }
+      @keyframes splash-plus {
+        to { transform: scale(1); }
       }
 
       @keyframes splash-breathe {
@@ -73,8 +67,12 @@
       @media (prefers-reduced-motion: reduce) {
         #splash .mark,
         #splash .turn,
-        #splash .accent {
+        #splash .plus {
           animation: none !important;
+        }
+
+        #splash .plus {
+          transform: none;
         }
       }
     </style>
@@ -82,19 +80,9 @@
   </head>
   <body data-sveltekit-preload-data="tap">
     <div id="splash" aria-hidden="true">
-      <svg class="mark" viewBox="0 0 132 132" xmlns="http://www.w3.org/2000/svg">
-        <g class="turn">
-          <path class="half accent" d="M 66.0,26.3 A 39.7,39.7 0 0 1 66.0,105.7 L 66.0,85.6 A 19.6,19.6 0 0 0 66.0,46.4 Z">
-            <animate attributeName="d" dur="0.9s" fill="freeze" calcMode="spline"
-                     keyTimes="0;1" keySplines="0.65 0 0.35 1" values="M 72,28 A 0,0 0 0 1 72,76 L 92,76 A 0,0 0 0 0 92,28 Z;M 66.0,26.3 A 39.7,39.7 0 0 1 66.0,105.7 L 66.0,85.6 A 19.6,19.6 0 0 0 66.0,46.4 Z" />
-          </path>
-          <path class="half white" d="M 66.0,105.7 A 39.7,39.7 0 0 1 66.0,26.3 L 66.0,46.4 A 19.6,19.6 0 0 0 66.0,85.6 Z">
-            <animate attributeName="d" dur="0.9s" fill="freeze" calcMode="spline"
-                     keyTimes="0;1" keySplines="0.65 0 0.35 1" values="M 60,104 A 0,0 0 0 1 60,56 L 40,56 A 0,0 0 0 0 40,104 Z;M 66.0,105.7 A 39.7,39.7 0 0 1 66.0,26.3 L 66.0,46.4 A 19.6,19.6 0 0 0 66.0,85.6 Z" />
-          </path>
-          <!-- The stem that cuts the ring, as in the logo. -->
-          <rect x="58.5" y="0" width="15" height="132" fill="#000"/>
-        </g>
+      <svg class="mark" viewBox="-46 -46 92 92" xmlns="http://www.w3.org/2000/svg">
+        <g class="turn"><g fill="#1196ff"><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(0)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(90)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(135)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(180)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(225)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(270)"/><rect x="-7" y="-42" width="14" height="13" rx="2.5" transform="rotate(315)"/></g><circle r="25" fill="none" stroke="#1196ff" stroke-width="11" stroke-dasharray="122 35.1" transform="rotate(-8)"/></g>
+        <g class="plus" fill="#fff"><rect x="-3.5" y="-12" width="7" height="24" rx="1.8"/><rect x="-12" y="-3.5" width="24" height="7" rx="1.8"/></g>
       </svg>
     </div>
     <div style="display: contents">%sveltekit.body%</div>

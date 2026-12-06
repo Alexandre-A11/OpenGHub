@@ -89,11 +89,9 @@ new device exposes.
 ## The splash screen
 
 `src/app.html` carries a small framework-free splash: inline CSS and an inline copy of
-`static/logo.svg`, so it paints with the first frame instead of the webview showing a black
-window until SvelteKit has booted. Two bars turn and *deform* into the mark, which then breathes: the bars and the
-two halves of the ring are SVG paths with the same command structure (the bars use zero-radius
-arcs, which draw as straight lines), so a SMIL `<animate attributeName="d">` interpolates one
-into the other. The static `d` is the finished shape, so an engine without SMIL simply shows
+`static/mark.svg`, so it paints with the first frame instead of the webview showing a black
+window until SvelteKit has booted. The gear turns into place and the plus pops in at its hub
+(CSS transforms only), then the mark breathes. Without CSS animations it simply shows
 the mark. `+layout.svelte` fades it out (`#splash.done`, then removes the node) as soon as
 the config, device and artwork stores have loaded — and it removes itself after ten seconds
 anyway, so a failure during boot can never leave the window covered. It honours
