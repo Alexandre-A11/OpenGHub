@@ -176,7 +176,21 @@ export interface AulaLightingPayload {
   color: string | null;
   maxBrightness: number;
   maxSpeed: number;
+  /** The keys as drawn, row by row; `led` is null for keys without a light. */
+  layout: AulaKey[][];
+  /** The active profile's per-key colours, by LED index. */
+  keys: AulaKeyColours;
 }
+
+export interface AulaKey {
+  label: string;
+  led: number | null;
+  /** In key units. */
+  width: number;
+}
+
+/** LED index → [r, g, b]. Keys left out stay dark. */
+export type AulaKeyColours = Record<string, [number, number, number]>;
 
 export interface AulaLightingRequest {
   effect: number;
@@ -185,6 +199,8 @@ export interface AulaLightingRequest {
   /** [r, g, b] */
   color?: [number, number, number];
   rainbow?: boolean;
+  /** Per-key colours, for the per-key effect (21). */
+  keys?: AulaKeyColours;
 }
 
 export interface FirmwareInfo {

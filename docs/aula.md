@@ -9,10 +9,12 @@ OpenGHub drives the **AULA F75** over its USB cable. The keyboard is not a HID++
 | Detection, model check | yes | no | no |
 | Effect, brightness, speed | yes | no | no |
 | Colour / colour cycle | yes | no | no |
-| Per-key colours | not yet | no | no |
+| Per-key colours | yes | no | no |
 | Key remapping, Fn layers, macros | not yet | no | no |
 
-Settings are stored on the keyboard, so they stay when OpenGHub is closed or the keyboard moves to another computer.
+Settings are stored on the keyboard, so they stay when OpenGHub is closed or the keyboard moves to another computer. The per-key colours are also kept per profile in the app, since the board cannot report them.
+
+The device page has two buttons: **Lighting** for the firmware effects, and **Per key** to paint the keys (click or drag with the brush colour; *Fill all* and *Clear*). Painting switches the keyboard to its per-key mode; picking an effect on the Lighting page switches back, and the painted colours return when per-key is picked again.
 
 The keyboard shows up as "BY Tech Gaming Keyboard". It needs the udev rule (the app offers to install it; it covers both the cable and the receiver).
 
@@ -31,18 +33,21 @@ A read sends that header, then fetches the reply as a feature report.
 | `0x82` page 1 | device info | reply byte 13 is the model, `0xCD` on an F75 |
 | `0x84` / `0x04` | read / write config | 128 bytes ending in `5A A5` |
 | `0x0a` | colour palette | 512 bytes, write-only: effect *e* has seven RGB colours at `21·e`, signature at 506 |
+| `0x06` | per-key colours | 378 bytes, write-only: an R plane, a G plane and a B plane of 126 bytes, one byte per LED |
 
 In the config block, byte 10 is the effect and byte 9 the per-key flag. Effect *e* keeps its brightness (0-9) at `56 + 2e` and `speed << 4 | colour slot` at `57 + 2e`; slot 7 means colour cycle.
+
+**Per key** is effect 21 with byte 9 set to 1 and byte 59 at `0x47` (with only the first two, the board goes dark). An LED's index is its place in the key matrix, column by column: `6 × column + row`, so Esc is 0, `` ` `` 1, Tab 2, and F1 12. The F75 lights 80 of the 126 slots; the knob has no light. The plane layout was confirmed on an F75 by painting Esc red, 1 green and Tab blue.
 
 ## Keeping writes safe
 
 The config block lives in non-volatile memory on the chip that also scans the keys. A wrong block has stopped F75s from typing until their firmware was reflashed. So:
 
 - **Only a block just read from the same keyboard is written.** It must end in `5A A5` and must not show the known "shifted" corruption (bytes 13-20 repeating bytes 0-7). A busy keyboard can return a damaged copy; the read is retried, never written back.
-- **Only the lighting bytes change**: the effect, the per-key flag, and that effect's brightness and speed/slot. Unit tests check that nothing else moves.
+- **Only the lighting bytes change**: the effect, the per-key flag, and that effect's brightness and speed/slot (plus byte 59 for per key). Unit tests check that nothing else moves.
+- **One colour frame, never a stream.** Frames sent back to back blank the board, and the firmware repaints from its config about 400 ms after a config write, wiping a frame sent sooner. So the app waits out the repaint and sends the colours once, after painting pauses for half a second. Only indices of real keys are accepted.
 - **No unknown commands.** Several read commands return firmware code, so their write counterparts would overwrite it. Discovery only uses the two reads the vendor app makes itself.
 - **Colour picks are debounced**, so dragging the colour wheel is one write, not dozens.
-- **The per-key mode is never selected** until its colour layout is confirmed on hardware (two community sources disagree on it).
 - **The receiver is not written to.** Its protocol differs, and a block from one link written over the other is what bricked boards.
 
 Check a keyboard without changing anything:
@@ -51,6 +56,7 @@ Check a keyboard without changing anything:
 cd src-tauri
 cargo run --example aula                   # model byte, lighting, raw config block
 cargo run --example aula -- --brightness 5 # changes only the current effect's brightness
+cargo run --example aula -- --keytest      # per key: Esc red, 1 green, Tab blue
 ```
 
 ## Credits

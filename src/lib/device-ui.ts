@@ -99,7 +99,7 @@ export function zoneGlowsFor(
   });
 }
 
-export type TabId = "headset" | "sensitivity" | "assignments" | "lighting" | "gamemode" | "wheel" | "pedals" | "settings";
+export type TabId = "headset" | "perkey" | "sensitivity" | "assignments" | "lighting" | "gamemode" | "wheel" | "pedals" | "settings";
 
 /**
  * The tabs a device can actually drive, in G HUB's rail order for a mouse:
@@ -108,8 +108,9 @@ export type TabId = "headset" | "sensitivity" | "assignments" | "lighting" | "ga
 export function tabsFor(device: Device): { id: TabId; label: string; icon: IconName }[] {
   const tabs: { id: TabId; label: string; icon: IconName }[] = [];
   if (device.capabilities.aula) {
-    // Its own protocol: lighting only for now.
+    // Its own protocol: the firmware effects, and colours painted per key.
     tabs.push({ id: "lighting", label: "Lighting", icon: "lightsync" });
+    tabs.push({ id: "perkey", label: "Per key", icon: "keycap" });
     return tabs;
   }
   if (device.capabilities.jbl) {
