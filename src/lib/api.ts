@@ -47,6 +47,8 @@ import type {
   AulaLightingRequest,
   AulaKeymap,
   AulaKeymapPayload,
+  AulaSoundPayload,
+  AulaSoundSettings,
 } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -135,6 +137,11 @@ export const aulaGetKeymap = (deviceId: string) => call<AulaKeymapPayload>("aula
 
 export const aulaSetKeymap = (deviceId: string, keymap: AulaKeymap) =>
   call<AulaKeymapPayload>("aula_set_keymap", { deviceId, keymap });
+
+export const aulaGetSound = (deviceId: string) => call<AulaSoundPayload>("aula_get_sound", { deviceId });
+
+export const aulaSetSound = (deviceId: string, settings: AulaSoundSettings) =>
+  call<AulaSoundPayload>("aula_set_sound", { deviceId, settings });
 
 export const jblGetStatus = (deviceId: string) => call<JblStatus>("jbl_get_status", { deviceId });
 

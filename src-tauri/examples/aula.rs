@@ -8,6 +8,7 @@
 //!     cargo run --example aula -- --keytest
 //!     cargo run --example aula -- --remap-test    # Caps Lock types Esc
 //!     cargo run --example aula -- --remap-reset   # factory key map
+//!     cargo run --example aula -- --stream-test   # 8 s of live frames: a wave
 //!
 //! `--keytest` selects the per-key effect and paints three keys, to check the
 //! colour layout: Esc red, 1 green, Tab blue, everything else dark. (With
@@ -26,6 +27,7 @@ fn main() {
     let keytest = args.iter().any(|a| a == "--keytest");
     let remap_test = args.iter().any(|a| a == "--remap-test");
     let remap_reset = args.iter().any(|a| a == "--remap-reset");
+    let stream_test = args.iter().any(|a| a == "--stream-test");
     let api = hidapi::HidApi::new().expect("hidapi");
     let paths = aula::enumerate(&api);
     if paths.is_empty() {
@@ -63,6 +65,36 @@ fn main() {
                 Ok(after) => println!("  per-key test sent; keyboard now reports {after:?}"),
                 Err(e) => println!("  per-key test failed: {e}"),
             }
+        }
+        if stream_test {
+            // Per-key mode first, with Esc white as the stored colours; then a
+            // rainbow wave across the columns as live frames.
+            let stored = aula::KeyColours::from([(0, [0xff, 0xff, 0xff])]);
+            let req = aula::LightingRequest { effect: aula::EFFECT_CUSTOM, keys: Some(stored), ..Default::default() };
+            if let Err(e) = h.set_lighting(&req, &aula::Palette::new()) {
+                println!("  per-key mode failed: {e}");
+                continue;
+            }
+            let leds: Vec<u8> = aula::LAYOUT.iter().flat_map(|r| r.iter()).filter_map(|(_, l, _)| *l).collect();
+            let start = std::time::Instant::now();
+            let mut frames = 0;
+            while start.elapsed() < std::time::Duration::from_secs(8) {
+                let t = start.elapsed().as_secs_f32();
+                let keys: aula::KeyColours = leds
+                    .iter()
+                    .map(|&l| {
+                        let hue = ((l / 6) as f32 / 15.0 + t * 0.5).fract();
+                        let rgb = |o: f32| ((((hue + o) * 6.0).rem_euclid(6.0) - 3.0).abs() - 1.0).clamp(0.0, 1.0);
+                        (l, [(rgb(0.0) * 255.0) as u8, (rgb(2.0 / 3.0) * 255.0) as u8, (rgb(1.0 / 3.0) * 255.0) as u8])
+                    })
+                    .collect();
+                if let Err(e) = h.stream(&keys) {
+                    println!("  live frame failed: {e}");
+                    break;
+                }
+                frames += 1;
+            }
+            println!("  {frames} live frames in 8 s; the keyboard should now show the wave's last frame");
         }
         if remap_test || remap_reset {
             use openghub_lib::aula_keymap::{KeyAction, Keymap};

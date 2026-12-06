@@ -54,6 +54,14 @@ const PER_KEY_EXTRA: u8 = 0x47;
 /// The firmware repaints from its config a few hundred milliseconds after a
 /// config write, wiping a colour frame sent in the meantime.
 const CONFIG_SETTLE: Duration = Duration::from_millis(400);
+/// Live frames (`0x08`): 126 slots of interleaved RGB, the vendor app's
+/// music-reactive path. Only over the cable, only in the per-key mode.
+const CMD_STREAM: u8 = 0x08;
+/// The smallest gap between live frames. The vendor app never goes below
+/// about 45 ms; writing faster starves the key scan and drops key presses.
+pub const STREAM_GAP: Duration = Duration::from_millis(50);
+/// An unchanged frame is resent this often, in case the firmware repainted.
+const STREAM_KEEPALIVE: Duration = Duration::from_secs(2);
 
 const CONFIG_LEN: usize = 128;
 pub const PALETTE_LEN: usize = 512;
@@ -119,6 +127,18 @@ pub fn key_colours_payload(keys: &KeyColours) -> Result<[u8; KEY_COLOURS_LEN]> {
         p[2 * KEY_SLOTS + i] = b;
     }
     Ok(p)
+}
+
+/// A live frame: slot `i` at `3 * i`, R G B. Only real keys are lit.
+pub fn stream_payload(keys: &KeyColours) -> [u8; KEY_COLOURS_LEN] {
+    let mut p = [0u8; KEY_COLOURS_LEN];
+    for (&led, rgb) in keys {
+        if is_key_led(led) {
+            let i = 3 * led as usize;
+            p[i..i + 3].copy_from_slice(rgb);
+        }
+    }
+    p
 }
 
 /// One key as the UI draws it.
@@ -352,12 +372,14 @@ pub struct AulaHandle {
     pub path: String,
     /// The key colours last sent: the board cannot report them.
     sent_keys: parking_lot::Mutex<Option<KeyColours>>,
+    /// The last live frame and when it went out.
+    stream_state: parking_lot::Mutex<Option<(std::time::Instant, [u8; KEY_COLOURS_LEN])>>,
 }
 
 impl AulaHandle {
     pub fn open(api: &HidApi, path: &str) -> Result<Self> {
         let cpath = std::ffi::CString::new(path).map_err(|_| Error::other("hid path contained a NUL byte"))?;
-        Ok(AulaHandle { device: api.open_path(&cpath)?, path: path.to_string(), sent_keys: Default::default() })
+        Ok(AulaHandle { device: api.open_path(&cpath)?, path: path.to_string(), sent_keys: Default::default(), stream_state: Default::default() })
     }
 
     /// Read-type command: header out, reply back as a feature report.
@@ -421,6 +443,41 @@ impl AulaHandle {
     pub fn sent_keys(&self) -> Option<KeyColours> {
         self.sent_keys.lock().clone()
     }
+
+    /// Forgets the colours sent, so the next profile apply sends them again
+    /// (after live frames, the board no longer shows them).
+    pub fn forget_keys(&self) {
+        *self.sent_keys.lock() = None;
+    }
+
+    /// Sends one live frame, at most every `STREAM_GAP`, skipping a frame the
+    /// board already shows unless the keepalive is due. The keyboard must be
+    /// in the per-key mode, or it shows one flat colour.
+    pub fn stream(&self, keys: &KeyColours) -> Result<()> {
+        let frame = stream_payload(keys);
+        let mut last = self.stream_state.lock();
+        if let Some((at, prev)) = last.as_ref() {
+            if *prev == frame && at.elapsed() < STREAM_KEEPALIVE {
+                return Ok(());
+            }
+            let since = at.elapsed();
+            if since < STREAM_GAP {
+                std::thread::sleep(STREAM_GAP - since);
+            }
+        }
+        self.device.send_feature_report(&frame_report(CMD_STREAM, &frame))?;
+        *last = Some((std::time::Instant::now(), frame));
+        Ok(())
+    }
+
+    /// Ends live frames: the next one is always sent.
+    pub fn stream_reset(&self) {
+        *self.stream_state.lock() = None;
+    }
+}
+
+fn frame_report(cmd: u8, payload: &[u8]) -> [u8; REPORT_LEN] {
+    frame(cmd, 0, payload.len(), payload)
 }
 
 /// Byte 14 of the config block: `00` on the cable, `01` over the 2.4 GHz
@@ -747,6 +804,16 @@ mod tests {
         k.set_lighting(&req, &Palette::new()).unwrap();
         assert_eq!(*k.writes.lock(), vec!["config", "keys"]);
         assert_eq!(k.cfg.lock().bytes()[OFF_LINK], LINK_RADIO);
+    }
+
+    #[test]
+    fn live_frames_interleave_rgb_per_slot() {
+        let p = stream_payload(&KeyColours::from([(0, [1, 2, 3]), (89, [4, 5, 6]), (6, [9, 9, 9])]));
+        assert_eq!(&p[0..3], &[1, 2, 3]);
+        assert_eq!(&p[267..270], &[4, 5, 6]);
+        assert_eq!(&p[18..21], &[0, 0, 0], "a matrix gap stays dark");
+        let f = frame_report(CMD_STREAM, &p);
+        assert_eq!(&f[..8], &[0x06, 0x08, 0x00, 0x00, 0x01, 0x00, 0x7a, 0x01]);
     }
 
     #[test]

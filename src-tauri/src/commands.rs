@@ -441,6 +441,60 @@ pub async fn aula_set_keymap(
     Ok(aula_keymap_payload(&store, &device_id))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AulaSoundPayload {
+    pub settings: crate::aula_fx::SoundSettings,
+    pub running: bool,
+    /// Live frames need the cable.
+    pub wired: bool,
+}
+
+fn aula_sound_payload(app: &AppHandle, store: &Store, manager: &DeviceManager, device_id: &str) -> AulaSoundPayload {
+    AulaSoundPayload {
+        settings: store.get().settings.aula_sound.get(device_id).cloned().unwrap_or_default(),
+        running: app.state::<crate::aula_fx::SoundFx>().running(device_id),
+        wired: manager.aula_wired(device_id),
+    }
+}
+
+#[tauri::command]
+pub async fn aula_get_sound(
+    app: AppHandle,
+    manager: State<'_, DeviceManager>,
+    store: State<'_, Store>,
+    device_id: String,
+) -> Result<AulaSoundPayload> {
+    Ok(aula_sound_payload(&app, &store, &manager, &device_id))
+}
+
+/// Saves the sound-reactive settings and starts, updates or stops the effect.
+/// Stopping writes the profile's lighting back.
+#[tauri::command]
+pub async fn aula_set_sound(
+    app: AppHandle,
+    manager: State<'_, DeviceManager>,
+    store: State<'_, Store>,
+    device_id: String,
+    settings: crate::aula_fx::SoundSettings,
+) -> Result<AulaSoundPayload> {
+    let fx = app.state::<crate::aula_fx::SoundFx>();
+    if settings.enabled {
+        fx.start(&app, &device_id, settings.clone())?;
+    } else if fx.running(&device_id) {
+        let (fx_id, app2) = (device_id.clone(), app.clone());
+        // Waiting for the last frame blocks; keep it off the async runtime.
+        tauri::async_runtime::spawn_blocking(move || app2.state::<crate::aula_fx::SoundFx>().stop(&fx_id, true))
+            .await
+            .map_err(|e| Error::other(e.to_string()))?;
+    }
+    let id = device_id.clone();
+    store.update(|c| {
+        c.settings.aula_sound.insert(id, settings);
+    })?;
+    Ok(aula_sound_payload(&app, &store, &manager, &device_id))
+}
+
 #[tauri::command]
 pub async fn aula_get_lighting(
     manager: State<'_, DeviceManager>,
@@ -462,6 +516,8 @@ pub async fn aula_set_lighting(
     device_id: String,
     request: crate::aula::LightingRequest,
 ) -> Result<AulaLightingPayload> {
+    // Picking a lighting effect ends the sound-reactive one.
+    crate::aula_fx::turn_off_for_lighting(&app, &device_id)?;
     let palette = aula_palette_with(&store.get(), &device_id, &request);
     let lighting = manager.aula_set_lighting(&device_id, &request, &palette)?;
     // The palette is the app's copy of what the board has; the full setting

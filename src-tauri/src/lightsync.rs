@@ -230,7 +230,13 @@ pub struct AudioLevels {
     pub low: f32,
     pub mid: f32,
     pub high: f32,
+    /// Spectrum in [`BANDS`] log-spaced bands from 40 Hz to 10 kHz, for
+    /// spectrum-analyser effects.
+    pub bands: [f32; BANDS],
 }
+
+/// Number of bands in [`AudioLevels::bands`].
+pub const BANDS: usize = 15;
 
 pub struct AudioSource {
     latest: Arc<Mutex<AudioLevels>>,
@@ -273,6 +279,7 @@ impl AudioSource {
                     // peak (slow decay), so quiet and loud sources both use
                     // the whole range and a bass-heavy mix still shows treble.
                     let mut peaks = [0.02f32; 4];
+                    let mut band_peaks = [0.02f32; BANDS];
                     while !stop.load(Ordering::SeqCst) {
                         if stdout.read_exact(&mut buf).is_err() {
                             break;
@@ -288,11 +295,17 @@ impl AudioSource {
                         }
                         let mut l = latest.lock();
                         let smooth = |old: f32, new: f32| if new > old { old * 0.4 + new * 0.6 } else { old * 0.75 + new * 0.25 };
+                        let mut bands = [0.0f32; BANDS];
+                        for i in 0..BANDS {
+                            band_peaks[i] = (band_peaks[i] * 0.993).max(raw.bands[i]).max(0.004);
+                            bands[i] = smooth(l.bands[i], (raw.bands[i] / band_peaks[i]).min(1.0));
+                        }
                         *l = AudioLevels {
                             rms: smooth(l.rms, norm[0]),
                             low: smooth(l.low, norm[1]),
                             mid: smooth(l.mid, norm[2]),
                             high: smooth(l.high, norm[3]),
+                            bands,
                         };
                     }
                 })
@@ -376,12 +389,21 @@ pub fn analyse(samples: &[f32]) -> AudioLevels {
     let band = |lo: f32, hi: f32| {
         let a = (lo / bin_hz).round().max(1.0) as usize;
         let b = ((hi / bin_hz).round() as usize).min(n / 2);
+        // Narrow low bands still get one bin.
+        let b = if hi - lo < 4.0 * bin_hz { b.max(a + 1).min(n / 2) } else { b };
         if b <= a {
             return 0.0;
         }
         (a..b).map(|k| (re[k] * re[k] + im[k] * im[k]).sqrt()).sum::<f32>() / (b - a) as f32 / n as f32 * 4.0
     };
-    AudioLevels { rms, low: band(40.0, 250.0), mid: band(250.0, 2000.0), high: band(2000.0, 9000.0) }
+    let mut bands = [0.0f32; BANDS];
+    let (lo, hi) = (40.0f32, 10_000.0f32);
+    for (i, b) in bands.iter_mut().enumerate() {
+        let f0 = lo * (hi / lo).powf(i as f32 / BANDS as f32);
+        let f1 = lo * (hi / lo).powf((i + 1) as f32 / BANDS as f32);
+        *b = band(f0, f1);
+    }
+    AudioLevels { rms, low: band(40.0, 250.0), mid: band(250.0, 2000.0), high: band(2000.0, 9000.0), bands }
 }
 
 // ---------------------------------------------------------------------------
@@ -701,7 +723,7 @@ mod tests {
 
     #[test]
     fn audio_colour_follows_the_loud_band() {
-        let l = AudioLevels { rms: 1.0, low: 1.0, mid: 0.0, high: 0.0 };
+        let l = AudioLevels { rms: 1.0, low: 1.0, mid: 0.0, high: 0.0, ..Default::default() };
         assert_eq!(audio_colour(l, "#ff0000", "#00ff00", "#0000ff", 50), [255, 0, 0]);
         let silent = AudioLevels::default();
         assert_eq!(audio_colour(silent, "#ff0000", "#00ff00", "#0000ff", 50), [0, 0, 0]);
