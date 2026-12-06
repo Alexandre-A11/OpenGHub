@@ -146,6 +146,8 @@ export const aulaSetSound = (deviceId: string, settings: AulaSoundSettings) =>
 
 export const aulaSoundFrame = (deviceId: string) => call<AulaKeyColours | null>("aula_sound_frame", { deviceId });
 
+export const setLanguage = (language: string) => call<void>("set_language", { language });
+
 export const jblGetStatus = (deviceId: string) => call<JblStatus>("jbl_get_status", { deviceId });
 
 export const jblApply = (deviceId: string, change: JblChange) => call<JblStatus>("jbl_apply", { deviceId, change });

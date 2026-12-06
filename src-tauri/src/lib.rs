@@ -25,6 +25,7 @@ pub mod remap;
 pub mod sandbox;
 pub mod scripting;
 pub mod hidpp;
+pub mod i18n;
 pub mod profiles;
 pub mod state;
 pub mod recorder;
@@ -143,6 +144,7 @@ pub fn run() {
             commands::aula_get_sound,
             commands::aula_set_sound,
             commands::aula_sound_frame,
+            commands::set_language,
             commands::jbl_get_status,
             commands::jbl_apply,
             commands::jbl_get_lighting,
@@ -308,8 +310,9 @@ fn device_shortcuts(app: &tauri::AppHandle, snap: &state::DeviceSnapshot) -> tau
     use tauri::menu::{CheckMenuItem, Submenu};
     let mut out = Vec::new();
     let cfg = app.state::<Store>().get();
+    // Labels are written in English and shown in the interface language.
     let item = |kind: &str, value: &str, label: &str, checked: bool| {
-        CheckMenuItem::with_id(app, format!("{kind}:{}:{value}", snap.id), label, true, checked, None::<&str>)
+        CheckMenuItem::with_id(app, format!("{kind}:{}:{value}", snap.id), i18n::tr(label), true, checked, None::<&str>)
     };
 
     if snap.capabilities.dpi && snap.onboard_mode != Some(true) {
@@ -324,7 +327,7 @@ fn device_shortcuts(app: &tauri::AppHandle, snap: &state::DeviceSnapshot) -> tau
     }
     if snap.capabilities.aula {
         if let Some(cur) = &snap.aula_lighting {
-            let sub = Submenu::new(app, "Lighting", true)?;
+            let sub = Submenu::new(app, i18n::tr("Lighting"), true)?;
             let painted = cfg.device_setting(&snap.id, |d| d.aula_lighting.as_ref().and_then(|l| l.keys.clone())).is_some();
             for fx in aula::effect_list() {
                 // The per-key effect needs colours painted on the page first.
@@ -338,14 +341,14 @@ fn device_shortcuts(app: &tauri::AppHandle, snap: &state::DeviceSnapshot) -> tau
     }
     if snap.capabilities.jbl {
         if let Some(anc) = snap.jbl_status.as_ref().and_then(|j| j.anc) {
-            let sub = Submenu::new(app, "Noise control", true)?;
+            let sub = Submenu::new(app, i18n::tr("Noise control"), true)?;
             for (value, label, mode) in [("off", "Off", jbl::Anc::Off), ("on", "Noise cancelling", jbl::Anc::On), ("talkthru", "TalkThru", jbl::Anc::TalkThru)] {
                 sub.append(&item("anc", value, label, anc == mode)?)?;
             }
             out.push(sub);
         }
         let eq = cfg.equalizer(&snap.id).unwrap_or_default();
-        let sub = Submenu::new(app, "Equalizer", true)?;
+        let sub = Submenu::new(app, i18n::tr("Equalizer"), true)?;
         sub.append(&item("eq", "off", "Off", !eq.enabled)?)?;
         for (i, p) in equalizer::PRESETS.iter().enumerate() {
             if i > 0 && p.group != equalizer::PRESETS[i - 1].group {
@@ -461,7 +464,7 @@ fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             state::Connection::Bluetooth => (icon(include_bytes!("../icons/tray/bluetooth.png")), "BLUETOOTH"),
             state::Connection::Wireless | state::Connection::Receiver => (icon(include_bytes!("../icons/tray/wireless.png")), "LIGHTSPEED"),
         };
-        let mut line = conn_label.to_string();
+        let mut line = i18n::tr(conn_label);
         if let Some(b) = &snap.battery {
             let charging = matches!(
                 b.status,
@@ -476,7 +479,7 @@ fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
     if !any {
-        menu.append(&MenuItem::with_id(app, "dev:none", "No devices connected", false, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "dev:none", i18n::tr("No devices connected"), false, None::<&str>)?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
 
@@ -486,10 +489,10 @@ fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         ("/community", "Community", &include_bytes!("../icons/tray/community.png")[..]),
         ("/profiles", "Profiles", &include_bytes!("../icons/tray/profiles.png")[..]),
     ] {
-        menu.append(&IconMenuItem::with_id(app, format!("nav:{route}"), label, true, icon(png), None::<&str>)?)?;
+        menu.append(&IconMenuItem::with_id(app, format!("nav:{route}"), i18n::tr(label), true, icon(png), None::<&str>)?)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, "quit", "Close OpenGHub", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", i18n::tr("Close OpenGHub"), true, None::<&str>)?)?;
     Ok(menu)
 }
 

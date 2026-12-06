@@ -468,6 +468,15 @@ pub async fn aula_get_sound(
     Ok(aula_sound_payload(&app, &store, &manager, &device_id))
 }
 
+/// The interface reports its language, so the tray menu follows it.
+#[tauri::command]
+pub async fn set_language(app: AppHandle, language: String) -> Result<()> {
+    if crate::i18n::set_language(&language) {
+        crate::refresh_tray_menu(&app);
+    }
+    Ok(())
+}
+
 /// The keys as the sound-reactive effect last painted them, for the preview;
 /// none when it is not running.
 #[tauri::command]

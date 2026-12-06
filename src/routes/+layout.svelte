@@ -6,6 +6,7 @@
   import { configStore } from "$lib/stores/config.svelte";
   import { deviceStore } from "$lib/stores/devices.svelte";
   import { ui } from "$lib/stores/ui.svelte";
+  import { i18n } from "$lib/i18n.svelte";
   import TitleBar from "$lib/components/TitleBar.svelte";
   import PermissionsSetup from "$lib/components/PermissionsSetup.svelte";
   import Toasts from "$lib/components/Toasts.svelte";
@@ -36,6 +37,11 @@
   }
 
   api.installErrorForwarding();
+
+  // The tray menu is drawn by the backend; tell it the interface language.
+  $effect(() => {
+    void api.setLanguage(i18n.active).catch(() => {});
+  });
 
   onMount(() => {
     ui.restore();
