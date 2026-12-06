@@ -407,6 +407,23 @@ impl AulaHandle {
         Ok(self.read_config()?.lighting())
     }
 
+    /// Writes the key map (all four layers) and, when there are any, the
+    /// macros. Both are write-only on the board; everything is checked and
+    /// encoded before the first report goes out.
+    pub fn write_keymap(&self, map: &crate::aula_keymap::Keymap) -> Result<()> {
+        use crate::aula_keymap::{keymap_pages, macro_blob, CMD_KEYMAP, CMD_MACROS};
+        let pages = keymap_pages(map)?;
+        let macros = macro_blob(&map.macros)?;
+        // The vendor app's order: the four layers, then the macros.
+        for (i, page) in pages.iter().enumerate() {
+            self.write(CMD_KEYMAP, i as u8, page)?;
+        }
+        if !macros.is_empty() {
+            self.write(CMD_MACROS, 0, &macros)?;
+        }
+        Ok(())
+    }
+
     /// The key colours this handle last sent, if any.
     pub fn sent_keys(&self) -> Option<KeyColours> {
         self.sent_keys.lock().clone()

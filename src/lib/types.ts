@@ -192,6 +192,34 @@ export interface AulaKey {
 /** LED index → [r, g, b]. Keys left out stay dark. */
 export type AulaKeyColours = Record<string, [number, number, number]>;
 
+/** What an AULA key does instead of its factory function. */
+export type AulaKeyAction =
+  | { type: "disabled" }
+  | { type: "key"; usage: number; mods: number }
+  | { type: "media"; usage: number }
+  | { type: "macro"; index: number };
+
+export interface AulaMacro {
+  name: string;
+  text: string;
+  delayMs: number;
+}
+
+/** Changes by matrix index, per layer; keys left out keep their factory function. */
+export interface AulaKeymap {
+  base: Record<string, AulaKeyAction>;
+  fn: Record<string, AulaKeyAction>;
+  macros: AulaMacro[];
+}
+
+export interface AulaKeymapPayload {
+  layout: AulaKey[][];
+  keymap: AulaKeymap;
+  macroBytes: number;
+  macroLimit: number;
+  fnKey: number;
+}
+
 export interface AulaLightingRequest {
   effect: number;
   brightness?: number;

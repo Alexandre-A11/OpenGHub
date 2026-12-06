@@ -391,6 +391,56 @@ fn aula_payload(store: &Store, device_id: &str, lighting: crate::aula::Lighting)
     }
 }
 
+/// What the AULA key-map page needs: the keys as drawn, the app's copy of
+/// the changes, and how full the macro memory is.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AulaKeymapPayload {
+    pub layout: Vec<Vec<crate::aula::KeyInfo>>,
+    pub keymap: crate::aula_keymap::Keymap,
+    pub macro_bytes: usize,
+    pub macro_limit: usize,
+    pub fn_key: u8,
+}
+
+fn aula_keymap_payload(store: &Store, device_id: &str) -> AulaKeymapPayload {
+    let keymap = store.get().settings.aula_keymaps.get(device_id).cloned().unwrap_or_default();
+    AulaKeymapPayload {
+        layout: crate::aula::key_layout(),
+        macro_bytes: crate::aula_keymap::macro_bytes(&keymap.macros).unwrap_or(0),
+        keymap,
+        macro_limit: crate::aula_keymap::MACROS_LEN,
+        fn_key: crate::aula_keymap::FN_KEY,
+    }
+}
+
+#[tauri::command]
+pub async fn aula_get_keymap(store: State<'_, Store>, device_id: String) -> Result<AulaKeymapPayload> {
+    Ok(aula_keymap_payload(&store, &device_id))
+}
+
+/// Writes an AULA keyboard's key map and macros (the factory map with
+/// `keymap`'s changes on top; an empty one restores the factory map) and keeps
+/// the app's copy, since the board cannot report them.
+#[tauri::command]
+pub async fn aula_set_keymap(
+    manager: State<'_, DeviceManager>,
+    store: State<'_, Store>,
+    device_id: String,
+    keymap: crate::aula_keymap::Keymap,
+) -> Result<AulaKeymapPayload> {
+    manager.aula_write_keymap(&device_id, &keymap)?;
+    let id = device_id.clone();
+    store.update(|c| {
+        if keymap.is_factory() {
+            c.settings.aula_keymaps.remove(&id);
+        } else {
+            c.settings.aula_keymaps.insert(id.clone(), keymap);
+        }
+    })?;
+    Ok(aula_keymap_payload(&store, &device_id))
+}
+
 #[tauri::command]
 pub async fn aula_get_lighting(
     manager: State<'_, DeviceManager>,

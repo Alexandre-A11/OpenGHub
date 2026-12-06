@@ -6,6 +6,8 @@
 //!     cargo run --example aula
 //!     cargo run --example aula -- --brightness 5
 //!     cargo run --example aula -- --keytest
+//!     cargo run --example aula -- --remap-test    # Caps Lock types Esc
+//!     cargo run --example aula -- --remap-reset   # factory key map
 //!
 //! `--keytest` selects the per-key effect and paints three keys, to check the
 //! colour layout: Esc red, 1 green, Tab blue, everything else dark. (With
@@ -22,6 +24,8 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .map(|v| v.parse().expect("--brightness takes 0-9"));
     let keytest = args.iter().any(|a| a == "--keytest");
+    let remap_test = args.iter().any(|a| a == "--remap-test");
+    let remap_reset = args.iter().any(|a| a == "--remap-reset");
     let api = hidapi::HidApi::new().expect("hidapi");
     let paths = aula::enumerate(&api);
     if paths.is_empty() {
@@ -58,6 +62,17 @@ fn main() {
             match h.set_lighting(&req, &aula::Palette::new()) {
                 Ok(after) => println!("  per-key test sent; keyboard now reports {after:?}"),
                 Err(e) => println!("  per-key test failed: {e}"),
+            }
+        }
+        if remap_test || remap_reset {
+            use openghub_lib::aula_keymap::{KeyAction, Keymap};
+            let mut map = Keymap::default();
+            if remap_test {
+                map.base.insert(3, KeyAction::Key { usage: 0x29, mods: 0 });
+            }
+            match h.write_keymap(&map) {
+                Ok(()) => println!("  key map written: {}", if remap_test { "Caps Lock -> Esc" } else { "factory" }),
+                Err(e) => println!("  key map failed: {e}"),
             }
         }
         if let Some(b) = brightness {

@@ -10,11 +10,11 @@ OpenGHub drives the **AULA F75** over its USB cable. The keyboard is not a HID++
 | Effect, brightness, speed | yes | no | no |
 | Colour / colour cycle | yes | no | no |
 | Per-key colours | yes | no | no |
-| Key remapping, Fn layers, macros | not yet | no | no |
+| Key remapping, Fn layer, macros | yes | no | no |
 
 Settings are stored on the keyboard, so they stay when OpenGHub is closed or the keyboard moves to another computer. The per-key colours are also kept per profile in the app, since the board cannot report them.
 
-The device page has two buttons: **Lighting** for the firmware effects, and **Per key** to paint the keys (click or drag with the brush colour; *Fill all* and *Clear*). Painting switches the keyboard to its per-key mode; picking an effect on the Lighting page switches back, and the painted colours return when per-key is picked again.
+The device page has three buttons: **Lighting** for the firmware effects, **Assignments** to remap keys and write macros, and **Per key** to paint the keys (click or drag with the brush colour; *Fill all* and *Clear*). Painting switches the keyboard to its per-key mode; picking an effect on the Lighting page switches back, and the painted colours return when per-key is picked again.
 
 The keyboard shows up as "BY Tech Gaming Keyboard". It needs the udev rule (the app offers to install it; it covers both the cable and the receiver).
 
@@ -33,11 +33,29 @@ A read sends that header, then fetches the reply as a feature report.
 | `0x82` page 1 | device info | reply byte 13 is the model, `0xCD` on an F75 |
 | `0x84` / `0x04` | read / write config | 128 bytes ending in `5A A5` |
 | `0x0a` | colour palette | 512 bytes, write-only: effect *e* has seven RGB colours at `21·e`, signature at 506 |
+| `0x03` page 0-3 | key map | 512 bytes per layer (base, Fn, Fn2, unused), write-only: four bytes per key, ending `00 00 5A A5` |
+| `0x05` | macros | at most 512 bytes, write-only: a table of `(offset, length)`, then each macro's name and events |
 | `0x06` | per-key colours | 378 bytes, write-only: an R plane, a G plane and a B plane of 126 bytes, one byte per LED |
 
 In the config block, byte 10 is the effect and byte 9 the per-key flag. Effect *e* keeps its brightness (0-9) at `56 + 2e` and `speed << 4 | colour slot` at `57 + 2e`; slot 7 means colour cycle.
 
 **Per key** is effect 21 with byte 9 set to 1 and byte 59 at `0x47` (with only the first two, the board goes dark). An LED's index is its place in the key matrix, column by column: `6 × column + row`, so Esc is 0, `` ` `` 1, Tab 2, and F1 12. The F75 lights 80 of the 126 slots; the knob has no light. The plane layout was confirmed on an F75 by painting Esc red, 1 green and Tab blue.
+
+## Key map and macros
+
+On the **Assignments** page a key on the standard or the Fn layer can send another key (with Ctrl, Shift, Alt or Win), a media key, a macro, or nothing. Changes are collected and written together with *Save to keyboard*; *Restore factory map* puts the factory map back.
+
+A key-map entry is `00 mods 00 usage` for a key, `02 00 hi lo` for a media key, `03 01 01 n` for macro *n* and `00 00 00 00` for nothing; the index is the same matrix index the lighting uses. A macro event is four bytes, `[down << 7 | type << 4 | delay 19..16] [delay 15..8] [delay 7..0] [HID code]`, the delay in milliseconds. The app's macros type a text on a US layout, Shift pressed around capitals and symbols. Details in [`src-tauri/src/aula_keymap.rs`](../src-tauri/src/aula_keymap.rs).
+
+Neither table can be read back, so:
+
+- **The app keeps the key map**, per keyboard and not per profile, since every change is a write to the keyboard's memory.
+- **Every write is whole and starts from the factory map**, the one OpenAula checked byte for byte against the vendor app's reset, with the changes on top. A table is never assembled from nothing.
+- **The Fn key cannot be moved** on the standard layer, so the Fn layer is always within reach.
+- **Only the four entry types above are written.** The factory map's own system and lighting functions stay as they are.
+- **Macros are checked before anything is sent**: they must fit in 512 bytes and use characters a US layout can type.
+
+Confirmed on an F75 by turning Caps Lock into Esc and back.
 
 ## Keeping writes safe
 
@@ -57,6 +75,8 @@ cd src-tauri
 cargo run --example aula                   # model byte, lighting, raw config block
 cargo run --example aula -- --brightness 5 # changes only the current effect's brightness
 cargo run --example aula -- --keytest      # per key: Esc red, 1 green, Tab blue
+cargo run --example aula -- --remap-test   # Caps Lock types Esc
+cargo run --example aula -- --remap-reset  # factory key map
 ```
 
 ## Credits

@@ -352,6 +352,10 @@ pub struct Settings {
     /// table write-only, so the app keeps the copy it rewrites each time.
     #[serde(default)]
     pub aula_palettes: std::collections::HashMap<String, crate::aula::Palette>,
+    /// AULA key maps and macros, per keyboard. Not per profile: each change
+    /// is a write to the keyboard's non-volatile memory.
+    #[serde(default)]
+    pub aula_keymaps: std::collections::HashMap<String, crate::aula_keymap::Keymap>,
     /// JBL headsets: device id → lighting. The headset cannot report its
     /// lighting and drops it when switched off, so the app keeps this copy
     /// and sends it again when the headset comes back.
@@ -425,6 +429,7 @@ impl Default for Settings {
             active_profile_per_app: Default::default(),
             udev_setup_dismissed: false,
             aula_palettes: Default::default(),
+            aula_keymaps: Default::default(),
             jbl_lighting: Default::default(),
             equalizer: Default::default(),
         }

@@ -1086,6 +1086,12 @@ impl DeviceManager {
         inner.aula_result(id, lighting)
     }
 
+    /// Writes an AULA keyboard's key map and macros.
+    pub fn aula_write_keymap(&self, id: &str, map: &crate::aula_keymap::Keymap) -> Result<()> {
+        let inner = self.inner.lock();
+        inner.aula.get(id).ok_or(Error::NotConnected)?.write_keymap(map)
+    }
+
     /// The key colours last sent to an AULA keyboard (it cannot report them).
     pub fn aula_sent_keys(&self, id: &str) -> Option<aula::KeyColours> {
         self.inner.lock().aula.get(id).and_then(|h| h.sent_keys())
