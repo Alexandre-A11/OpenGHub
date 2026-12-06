@@ -58,8 +58,7 @@ pub struct Capabilities {
     /// A JBL Quantum headset driven through its dongle (`jbl.rs`).
     #[serde(default)]
     pub jbl: bool,
-    /// An AULA keyboard seen through its 2.4 GHz receiver: read-only
-    /// (`aula_rx.rs`); its settings need the cable.
+    /// An AULA keyboard reached through its 2.4 GHz receiver (`aula_rx.rs`).
     #[serde(default)]
     pub aula_receiver: bool,
 }
