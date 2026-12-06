@@ -142,6 +142,7 @@ pub fn run() {
             commands::aula_set_keymap,
             commands::aula_get_sound,
             commands::aula_set_sound,
+            commands::aula_sound_frame,
             commands::jbl_get_status,
             commands::jbl_apply,
             commands::jbl_get_lighting,

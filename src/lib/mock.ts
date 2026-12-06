@@ -823,6 +823,28 @@ export async function mockInvoke<T>(command: string, args: Record<string, unknow
       return aulaSoundPayload(id) as T;
     }
 
+    case "aula_sound_frame": {
+      // A made-up spectrum, so the sound preview moves in the demo.
+      const p = aulaSoundPayload(args.deviceId as string);
+      if (!p.running) return null as T;
+      const t = performance.now() / 1000;
+      const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+      const [lo, mi, hi] = [hex(p.settings.low), hex(p.settings.mid), hex(p.settings.high)];
+      const frame: AulaKeyColours = {};
+      for (const row of brands.aula.layout)
+        for (const key of row) {
+          if (key.led === null) continue;
+          const col = Math.floor(key.led / 6);
+          const up = 5 - (key.led % 6);
+          const level = 0.5 + 0.5 * Math.sin(t * 3 + col * 0.7) * Math.cos(t * 1.3 + col * 0.3);
+          if (up >= level * 6) continue;
+          const x = col / 14;
+          const [a, b, k] = x < 0.5 ? [lo, mi, x * 2] : [mi, hi, x * 2 - 1];
+          frame[key.led] = a.map((v, i) => Math.round(v + (b[i] - v) * k)) as [number, number, number];
+        }
+      return frame as T;
+    }
+
     case "jbl_get_status":
       return structuredClone(jblStatus) as T;
 
