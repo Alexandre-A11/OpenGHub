@@ -58,8 +58,7 @@ pub struct Capabilities {
     /// A JBL Quantum headset driven through its dongle (`jbl.rs`).
     #[serde(default)]
     pub jbl: bool,
-    /// An AULA keyboard seen through its 2.4 GHz receiver: read-only
-    /// (`aula_rx.rs`); its settings need the cable.
+    /// An AULA keyboard reached through its 2.4 GHz receiver (`aula_rx.rs`).
     #[serde(default)]
     pub aula_receiver: bool,
 }
@@ -253,7 +252,7 @@ struct Inner {
     aula: HashMap<String, AulaHandle>,
     /// JBL headset dongles, also outside HID++.
     jbl: HashMap<String, JblHandle>,
-    /// AULA 2.4 GHz receivers, read-only.
+    /// AULA 2.4 GHz receivers.
     aula_rx: HashMap<String, crate::aula_rx::RxHandle>,
     /// A receiver whose keyboard did not answer (asleep): scan again.
     aula_rx_waiting: bool,
@@ -1092,25 +1091,25 @@ impl DeviceManager {
     /// Reads an AULA keyboard's lighting from the board.
     pub fn aula_lighting(&self, id: &str) -> Result<aula::Lighting> {
         let mut inner = self.inner.lock();
-        let lighting = inner.aula.get(id).ok_or(Error::NotConnected)?.lighting();
+        let lighting = inner.aula_link(id).ok_or(Error::NotConnected)?.read_config().map(|c| c.lighting());
         inner.aula_result(id, lighting)
     }
 
     /// Writes an AULA keyboard's key map and macros.
     pub fn aula_write_keymap(&self, id: &str, map: &crate::aula_keymap::Keymap) -> Result<()> {
         let inner = self.inner.lock();
-        inner.aula.get(id).ok_or(Error::NotConnected)?.write_keymap(map)
+        inner.aula_link(id).ok_or(Error::NotConnected)?.write_keymap(map)
     }
 
     /// The key colours last sent to an AULA keyboard (it cannot report them).
     pub fn aula_sent_keys(&self, id: &str) -> Option<aula::KeyColours> {
-        self.inner.lock().aula.get(id).and_then(|h| h.sent_keys())
+        self.inner.lock().aula_link(id).and_then(|h| h.sent_keys_slot().lock().clone())
     }
 
     /// Changes an AULA keyboard's lighting (read, check, modify, write).
     pub fn aula_set_lighting(&self, id: &str, req: &aula::LightingRequest, palette: &aula::Palette) -> Result<aula::Lighting> {
         let mut inner = self.inner.lock();
-        let lighting = inner.aula.get(id).ok_or(Error::NotConnected)?.set_lighting(req, palette);
+        let lighting = inner.aula_link(id).ok_or(Error::NotConnected)?.set_lighting(req, palette);
         inner.aula_result(id, lighting)
     }
 
@@ -1685,7 +1684,7 @@ impl Inner {
             seen.push(id);
         }
 
-        // AULA keyboards over their 2.4 GHz receiver: read-only. The receiver
+        // AULA keyboards over their 2.4 GHz receiver (aula_rx.rs). The receiver
         // id is used by other keyboards too, so only one that reports the
         // F75's model byte is taken; one asleep is picked up on a later scan.
         self.aula_rx_waiting = false;
@@ -1698,7 +1697,7 @@ impl Inner {
                 match aula_rx::RxHandle::open(api, path) {
                     Ok(h) => match h.model() {
                         Ok(aula::MODEL_F75) => {
-                            log::info!("AULA F75 over its 2.4 GHz receiver on {path} (read-only)");
+                            log::info!("AULA F75 over its 2.4 GHz receiver on {path}");
                             self.aula_rx.insert(id.clone(), h);
                         }
                         Ok(other) => {
@@ -1721,6 +1720,7 @@ impl Inner {
                 }
             }
             let battery = self.aula_rx.get(&id).and_then(|h| h.poll_battery());
+            let lighting = self.aula_rx.get(&id).and_then(|h| aula::AulaLink::read_config(h).ok()).map(|c| c.lighting());
             let mut snapshot = self.snapshots.remove(&id).unwrap_or_else(|| {
                 let mut s = DeviceSnapshot::placeholder(
                     &DeviceAddress {
@@ -1734,6 +1734,7 @@ impl Inner {
                     DeviceKind::Keyboard,
                 );
                 s.capabilities.aula_receiver = true;
+                s.capabilities.aula = true;
                 s.capabilities.lighting = false;
                 s.protocol_version = "aula".into();
                 s
@@ -1743,6 +1744,9 @@ impl Inner {
             snapshot.connection = Connection::Wireless;
             if let Some(b) = battery {
                 snapshot.battery = Some(rx_battery(b));
+            }
+            if lighting.is_some() {
+                snapshot.aula_lighting = lighting;
             }
             self.snapshots.insert(id.clone(), snapshot);
             seen.push(id);
@@ -1841,6 +1845,14 @@ impl Inner {
         read_dynamic_state(handle, &mut snapshot);
         self.snapshots.insert(id.to_string(), snapshot.clone());
         Ok(snapshot)
+    }
+
+    /// An AULA keyboard, over the cable or its 2.4 GHz receiver.
+    fn aula_link(&self, id: &str) -> Option<&dyn aula::AulaLink> {
+        match self.aula.get(id) {
+            Some(h) => Some(h as &dyn aula::AulaLink),
+            None => self.aula_rx.get(id).map(|h| h as &dyn aula::AulaLink),
+        }
     }
 
     fn with_handle<T>(&mut self, id: &str, f: impl FnOnce(&mut Handle) -> Result<T>) -> Result<T> {

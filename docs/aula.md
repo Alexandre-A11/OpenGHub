@@ -6,12 +6,12 @@ OpenGHub drives the **AULA F75** over its USB cable. The keyboard is not a HID++
 
 | | Cable (`258a:010c`) | 2.4 GHz receiver (`3554:fa09`) | Bluetooth |
 | --- | --- | --- | --- |
-| Detection, model check | yes | yes, read-only | no |
+| Detection, model check | yes | yes | no |
 | Battery | no (charging) | yes, when the keyboard reports it | no |
-| Effect, brightness, speed | yes | no | no |
-| Colour / colour cycle | yes | no | no |
-| Per-key colours | yes | no | no |
-| Key remapping, Fn layer, macros | yes | no | no |
+| Effect, brightness, speed | yes | yes | no |
+| Colour / colour cycle | yes | yes | no |
+| Per-key colours | yes | yes | no |
+| Key remapping, Fn layer, macros | yes | yes | no |
 
 Settings are stored on the keyboard, so they stay when OpenGHub is closed or the keyboard moves to another computer. The per-key colours are also kept per profile in the app, since the board cannot report them.
 
@@ -42,20 +42,33 @@ In the config block, byte 10 is the effect and byte 9 the per-key flag. Effect *
 
 **Per key** is effect 21 with byte 9 set to 1 and byte 59 at `0x47` (with only the first two, the board goes dark). An LED's index is its place in the key matrix, column by column: `6 × column + row`, so Esc is 0, `` ` `` 1, Tab 2, and F1 12. The F75 lights 80 of the 126 slots; the knob has no light. The plane layout was confirmed on an F75 by painting Esc red, 1 green and Tab blue.
 
-## Over the 2.4 GHz receiver: read-only
+## Over the 2.4 GHz receiver
 
-Through its receiver the keyboard shows up as its own card with the battery and a note that settings need the cable; what is set over the cable stays on the keyboard in 2.4 GHz too. The receiver is handled in [`src-tauri/src/aula_rx.rs`](../src-tauri/src/aula_rx.rs), which has no write function:
+Through its receiver the keyboard has the same Lighting, Per key and Assignments pages, plus a 2.4 GHz page with the battery. The receiver is handled in [`src-tauri/src/aula_rx.rs`](../src-tauri/src/aula_rx.rs).
 
-- The receiver takes 20-byte output reports on report `0x13`, `[13, cmd, chunks, index, length, data[14], checksum]`, the checksum being the sum of bytes 0-18, on interface 1. Replies come back the same way, in chunks.
+- The receiver takes 20-byte output reports on report `0x13`, `[13, cmd, chunks, index, page << 4 | length, data[14], checksum]`, the checksum being the sum of bytes 0-18, on interface 1. Payloads go in 14-byte chunks; replies come back the same way.
+- The payloads are the cable's, under other command bytes: settings `0x04` (read with `0x44`), palette `0x09`, per-key colours `0x02` (padded to 384 bytes), key map `0x01` (layer in the high nibble of byte 4), macros `0x03`.
 - **Identification** is the info request `13 05 01 00 00 … 19`, which the vendor app sends at startup; payload byte 5 is the model, `0xCD`. The receiver id is used by other keyboards, so only one that answers `0xCD` is taken. A sleeping keyboard does not answer; the app asks again on its next scans until it wakes.
 - **Battery** cannot be asked for. The keyboard sends `13 0a …` with data `05 level flags` when something changes (woken up, plugged in), flags bit 4 meaning charging; the app shows the last one. Seen on an F75: `05 64 01`, 100 %, not charging.
 
-**Why nothing is written over the radio:** the radio now and then delivers a chunk twice, and a settings block written back from such a read is what stopped F75s from typing until their firmware was reflashed. The two community sources also disagree on the receiver's commands (OpenAula maps the wired ones onto it, keylux-linux found a different lighting family), and the Fn2 layer has never been seen over it.
+### Keeping radio writes safe
+
+The radio now and then delivers a chunk twice, and the cable's settings block written over it (byte 14 `00` instead of `01`) stopped F75s typing until their firmware was reflashed. So:
+
+- **Settings are read twice** and trusted only when both copies are whole, identical and pass the usual checks. A chunk that arrives twice lands on its own index, and a reply whose chunk count changes midway is thrown away.
+- **Byte 14 names the link**: `00` on the cable, `01` over the radio (both seen on an F75). A block is written only over the link its byte 14 names, on either side, and the app never changes that byte. A unit test with a simulated keyboard checks both directions.
+- **Every chunk is confirmed**: the keyboard echoes each one, and it is resent (up to four times) until the echo matches byte for byte; otherwise the write stops with an error.
+- **Settings are read back** 800 ms after a write and must match what was written.
+- **Only the standard and Fn layers** of the key map go over the radio; the other two have never been seen there, so an empty one is skipped and anything else refused. The Fn2 layer and repairs need the cable.
+
+Confirmed on an F75 over its receiver: brightness 9 to 5 and back read, Caps Lock as Esc and the factory map again.
 
 Check it without the app:
 
 ```sh
-cargo run --example aula_rx    # model byte, then any battery message
+cargo run --example aula_rx                   # model byte, settings (read twice), battery
+cargo run --example aula_rx -- --brightness 5 # one verified settings write
+cargo run --example aula_rx -- --remap-test   # Caps Lock types Esc; --remap-reset undoes it
 ```
 
 ## Key map and macros

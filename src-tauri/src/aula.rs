@@ -46,7 +46,7 @@ const CMD_PALETTE: u8 = 0x0a;
 const CMD_KEY_COLOURS: u8 = 0x06;
 /// LED slots per plane. Both community drivers that run on hardware use 126.
 pub const KEY_SLOTS: usize = 126;
-const KEY_COLOURS_LEN: usize = 3 * KEY_SLOTS;
+pub const KEY_COLOURS_LEN: usize = 3 * KEY_SLOTS;
 /// The per-key mode needs effect 1's speed/slot byte at this value as well;
 /// with only the flag and the effect set, the board goes dark.
 const OFF_PER_KEY_EXTRA: usize = 59;
@@ -56,7 +56,7 @@ const PER_KEY_EXTRA: u8 = 0x47;
 const CONFIG_SETTLE: Duration = Duration::from_millis(400);
 
 const CONFIG_LEN: usize = 128;
-const PALETTE_LEN: usize = 512;
+pub const PALETTE_LEN: usize = 512;
 const SIGNATURE: [u8; 2] = [0x5a, 0xa5];
 
 /// Config block offsets.
@@ -407,27 +407,46 @@ impl AulaHandle {
         Ok(self.read_config()?.lighting())
     }
 
-    /// Writes the key map (all four layers) and, when there are any, the
-    /// macros. Both are write-only on the board; everything is checked and
-    /// encoded before the first report goes out.
+    /// See [`AulaLink::write_keymap`].
     pub fn write_keymap(&self, map: &crate::aula_keymap::Keymap) -> Result<()> {
-        use crate::aula_keymap::{keymap_pages, macro_blob, CMD_KEYMAP, CMD_MACROS};
-        let pages = keymap_pages(map)?;
-        let macros = macro_blob(&map.macros)?;
-        // The vendor app's order: the four layers, then the macros.
-        for (i, page) in pages.iter().enumerate() {
-            self.write(CMD_KEYMAP, i as u8, page)?;
-        }
-        if !macros.is_empty() {
-            self.write(CMD_MACROS, 0, &macros)?;
-        }
-        Ok(())
+        AulaLink::write_keymap(self, map)
+    }
+
+    /// See [`AulaLink::set_lighting`].
+    pub fn set_lighting(&self, req: &LightingRequest, palette: &Palette) -> Result<Lighting> {
+        AulaLink::set_lighting(self, req, palette)
     }
 
     /// The key colours this handle last sent, if any.
     pub fn sent_keys(&self) -> Option<KeyColours> {
         self.sent_keys.lock().clone()
     }
+}
+
+/// Byte 14 of the config block: `00` on the cable, `01` over the 2.4 GHz
+/// receiver. Writing the cable's value over the radio stopped an F75 typing
+/// until its firmware was reflashed, so a block is only written over the link
+/// its byte 14 names, and this byte is never changed.
+pub const OFF_LINK: usize = 14;
+pub const LINK_WIRED: u8 = 0x00;
+pub const LINK_RADIO: u8 = 0x01;
+
+/// A way to reach the keyboard: the cable or the 2.4 GHz receiver. The
+/// lighting and key-map logic is shared; each link carries the same payloads
+/// its own way and keeps its own guards.
+pub trait AulaLink {
+    /// A checked config block, freshly read.
+    fn read_config(&self) -> Result<Config>;
+    /// The value byte 14 has on this link.
+    fn link_flag(&self) -> u8;
+    fn write_config(&self, cfg: &Config) -> Result<()>;
+    fn write_palette(&self, payload: &[u8; PALETTE_LEN]) -> Result<()>;
+    fn write_key_colours(&self, frame: &[u8; KEY_COLOURS_LEN]) -> Result<()>;
+    fn write_keymap_page(&self, page: u8, payload: &[u8; crate::aula_keymap::PAGE_LEN]) -> Result<()>;
+    fn write_macros(&self, blob: &[u8]) -> Result<()>;
+    /// How long the firmware takes to repaint after a config write.
+    fn config_settle(&self) -> Duration;
+    fn sent_keys_slot(&self) -> &parking_lot::Mutex<Option<KeyColours>>;
 
     /// Read, change the lighting bytes, write back; then the palette when a
     /// colour was asked for. Returns what the keyboard reports afterwards.
@@ -435,30 +454,85 @@ impl AulaHandle {
     /// The per-key effect also sends the key colours, once, after the
     /// firmware's repaint from the new config, and never in a loop: repeated
     /// colour frames blank the board.
-    pub fn set_lighting(&self, req: &LightingRequest, palette: &Palette) -> Result<Lighting> {
+    fn set_lighting(&self, req: &LightingRequest, palette: &Palette) -> Result<Lighting> {
         let keys = match (req.effect == EFFECT_CUSTOM, &req.keys) {
             (true, Some(k)) => Some(key_colours_payload(k)?),
             (true, None) => return Err(Error::other("the per-key effect needs key colours")),
             _ => None,
         };
         let current = self.read_config()?;
+        if current.bytes()[OFF_LINK] != self.link_flag() {
+            return Err(Error::other(
+                "the keyboard's settings name the other connection (cable vs 2.4 GHz); not touching them",
+            ));
+        }
         let updated = current.with_lighting(req)?;
         if updated != current {
-            self.write(CMD_WRITE_CONFIG, 0, updated.bytes())?;
+            self.write_config(&updated)?;
             if keys.is_some() {
-                std::thread::sleep(CONFIG_SETTLE);
+                std::thread::sleep(self.config_settle());
             }
         }
         if let Some(frame) = keys {
-            self.write(CMD_KEY_COLOURS, 0, &frame)?;
-            *self.sent_keys.lock() = req.keys.clone();
+            self.write_key_colours(&frame)?;
+            *self.sent_keys_slot().lock() = req.keys.clone();
         }
         if req.color.is_some() && !req.rainbow && takes_colour(req.effect) {
-            self.write(CMD_PALETTE, 0, &palette_payload(palette))?;
+            self.write_palette(&palette_payload(palette))?;
         }
         // The firmware repaints a moment after a config write; read once it settles.
         std::thread::sleep(Duration::from_millis(150));
         Ok(self.read_config().map(|c| c.lighting()).unwrap_or_else(|_| updated.lighting()))
+    }
+
+    /// Writes the key map (every layer) and, when there are any, the macros.
+    /// Both are write-only on the board; everything is checked and encoded
+    /// before the first report goes out.
+    fn write_keymap(&self, map: &crate::aula_keymap::Keymap) -> Result<()> {
+        use crate::aula_keymap::{keymap_pages, macro_blob};
+        let pages = keymap_pages(map)?;
+        let macros = macro_blob(&map.macros)?;
+        // The vendor app's order: the layers, then the macros.
+        for (i, page) in pages.iter().enumerate() {
+            self.write_keymap_page(i as u8, page)?;
+        }
+        if !macros.is_empty() {
+            self.write_macros(&macros)?;
+        }
+        Ok(())
+    }
+}
+
+impl AulaLink for AulaHandle {
+    fn read_config(&self) -> Result<Config> {
+        AulaHandle::read_config(self)
+    }
+    fn link_flag(&self) -> u8 {
+        LINK_WIRED
+    }
+    fn write_config(&self, cfg: &Config) -> Result<()> {
+        if cfg.bytes()[OFF_LINK] != LINK_WIRED {
+            return Err(Error::other("refusing to write a 2.4 GHz settings block over the cable"));
+        }
+        self.write(CMD_WRITE_CONFIG, 0, cfg.bytes())
+    }
+    fn write_palette(&self, payload: &[u8; PALETTE_LEN]) -> Result<()> {
+        self.write(CMD_PALETTE, 0, payload)
+    }
+    fn write_key_colours(&self, frame: &[u8; KEY_COLOURS_LEN]) -> Result<()> {
+        self.write(CMD_KEY_COLOURS, 0, frame)
+    }
+    fn write_keymap_page(&self, page: u8, payload: &[u8; crate::aula_keymap::PAGE_LEN]) -> Result<()> {
+        self.write(crate::aula_keymap::CMD_KEYMAP, page, payload)
+    }
+    fn write_macros(&self, blob: &[u8]) -> Result<()> {
+        self.write(crate::aula_keymap::CMD_MACROS, 0, blob)
+    }
+    fn config_settle(&self) -> Duration {
+        CONFIG_SETTLE
+    }
+    fn sent_keys_slot(&self) -> &parking_lot::Mutex<Option<KeyColours>> {
+        &self.sent_keys
     }
 }
 
@@ -603,6 +677,76 @@ mod tests {
         assert_eq!(sorted.len(), leds.len());
         assert_eq!(leds.len(), 80);
         assert!(leds.iter().all(|&l| (l as usize) < KEY_SLOTS));
+    }
+
+    /// A keyboard in memory, to check what the shared logic sends.
+    struct Fake {
+        cfg: parking_lot::Mutex<Config>,
+        flag: u8,
+        writes: parking_lot::Mutex<Vec<&'static str>>,
+        keys: parking_lot::Mutex<Option<KeyColours>>,
+    }
+
+    impl AulaLink for Fake {
+        fn read_config(&self) -> Result<Config> {
+            Ok(self.cfg.lock().clone())
+        }
+        fn link_flag(&self) -> u8 {
+            self.flag
+        }
+        fn write_config(&self, cfg: &Config) -> Result<()> {
+            self.writes.lock().push("config");
+            *self.cfg.lock() = cfg.clone();
+            Ok(())
+        }
+        fn write_palette(&self, _: &[u8; PALETTE_LEN]) -> Result<()> {
+            self.writes.lock().push("palette");
+            Ok(())
+        }
+        fn write_key_colours(&self, _: &[u8; KEY_COLOURS_LEN]) -> Result<()> {
+            self.writes.lock().push("keys");
+            Ok(())
+        }
+        fn write_keymap_page(&self, _: u8, _: &[u8; crate::aula_keymap::PAGE_LEN]) -> Result<()> {
+            self.writes.lock().push("keymap");
+            Ok(())
+        }
+        fn write_macros(&self, _: &[u8]) -> Result<()> {
+            self.writes.lock().push("macros");
+            Ok(())
+        }
+        fn config_settle(&self) -> Duration {
+            Duration::ZERO
+        }
+        fn sent_keys_slot(&self) -> &parking_lot::Mutex<Option<KeyColours>> {
+            &self.keys
+        }
+    }
+
+    fn fake(block_flag: u8, link: u8) -> Fake {
+        let mut b = sample();
+        b[OFF_LINK] = block_flag;
+        Fake { cfg: Config::parse(&b).unwrap().into(), flag: link, writes: Default::default(), keys: Default::default() }
+    }
+
+    #[test]
+    fn a_block_naming_the_other_link_is_never_written() {
+        // A cable block seen over the radio, and the other way round.
+        for (block, link) in [(LINK_WIRED, LINK_RADIO), (LINK_RADIO, LINK_WIRED)] {
+            let k = fake(block, link);
+            let req = LightingRequest { effect: 2, brightness: Some(3), ..Default::default() };
+            assert!(k.set_lighting(&req, &Palette::new()).is_err());
+            assert!(k.writes.lock().is_empty());
+        }
+    }
+
+    #[test]
+    fn lighting_over_the_radio_keeps_byte_14() {
+        let k = fake(LINK_RADIO, LINK_RADIO);
+        let req = LightingRequest { effect: EFFECT_CUSTOM, keys: Some(KeyColours::from([(0, [1, 2, 3])])), ..Default::default() };
+        k.set_lighting(&req, &Palette::new()).unwrap();
+        assert_eq!(*k.writes.lock(), vec!["config", "keys"]);
+        assert_eq!(k.cfg.lock().bytes()[OFF_LINK], LINK_RADIO);
     }
 
     #[test]
