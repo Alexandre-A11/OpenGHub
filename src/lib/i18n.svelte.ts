@@ -46,7 +46,7 @@ export const i18n = {
   },
 };
 
-if (typeof document !== "undefined") document.documentElement.lang = resolve(choice);
+if (typeof document !== "undefined") document.documentElement.lang = resolve(stored());
 
 /** `text` in the interface language. */
 export function t(text: string, vars?: Record<string, string | number>): string {
