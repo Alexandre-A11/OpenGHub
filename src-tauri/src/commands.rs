@@ -2123,6 +2123,42 @@ pub async fn window_close(app: AppHandle) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// The browser mock (`src/lib/mock-brands.json`) shows the AULA and JBL
+    /// pages with the backend's own effect lists, key layout and presets.
+    /// `UPDATE_MOCK=1 cargo test --lib mock_fixture` rewrites it.
+    #[test]
+    fn mock_fixture_is_current() {
+        let fixture = serde_json::json!({
+            "aula": {
+                "effects": crate::aula::effect_list(),
+                "layout": crate::aula::key_layout(),
+                "maxBrightness": crate::aula::MAX_BRIGHTNESS,
+                "maxSpeed": crate::aula::MAX_SPEED,
+                "fnKey": crate::aula_keymap::FN_KEY,
+                "macroLimit": crate::aula_keymap::MACROS_LEN,
+                "sound": crate::aula_fx::SoundSettings::default(),
+            },
+            "jbl": {
+                "effects": crate::jbl::EFFECTS.to_vec(),
+                "maxColours": crate::jbl::MAX_COLOURS,
+                "lighting": crate::jbl::Lighting::default(),
+            },
+            "equalizer": {
+                "bands": crate::equalizer::BANDS.to_vec(),
+                "maxGain": crate::equalizer::MAX_GAIN,
+                "presets": crate::equalizer::PRESETS.to_vec(),
+                "settings": crate::equalizer::EqSettings::default(),
+            },
+        });
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/mock-brands.json");
+        let text = serde_json::to_string_pretty(&fixture).unwrap() + "\n";
+        if std::env::var_os("UPDATE_MOCK").is_some() {
+            std::fs::write(&path, &text).unwrap();
+        }
+        let current = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(current == text, "src/lib/mock-brands.json is out of date: run UPDATE_MOCK=1 cargo test --lib mock_fixture");
+    }
+
     use super::*;
 
     #[test]
