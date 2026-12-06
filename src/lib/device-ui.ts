@@ -99,7 +99,7 @@ export function zoneGlowsFor(
   });
 }
 
-export type TabId = "headset" | "perkey" | "sensitivity" | "assignments" | "lighting" | "gamemode" | "wheel" | "pedals" | "settings";
+export type TabId = "headset" | "equalizer" | "perkey" | "sensitivity" | "assignments" | "lighting" | "gamemode" | "wheel" | "pedals" | "settings";
 
 /**
  * The tabs a device can actually drive, in G HUB's rail order for a mouse:
@@ -119,7 +119,12 @@ export function tabsFor(device: Device): { id: TabId; label: string; icon: IconN
     return tabs;
   }
   if (device.capabilities.jbl) {
+    // Laid out like the other devices: controls, lighting, equalizer, and
+    // what the headset reports behind the gear.
     tabs.push({ id: "headset", label: "Headset", icon: "headset" });
+    tabs.push({ id: "lighting", label: "Lighting", icon: "lightsync" });
+    tabs.push({ id: "equalizer", label: "Equalizer", icon: "equalizer" });
+    tabs.push({ id: "settings", label: "Settings", icon: "gear" });
     return tabs;
   }
   if (device.capabilities.wheel) {

@@ -22,7 +22,7 @@
     {#if device.capabilities.aulaReceiver && tab === "settings"}
       <AulaReceiver {device} />
     {:else if device.capabilities.jbl}
-      <JblHeadset {device} />
+      <JblHeadset {device} section={tab === "lighting" || tab === "equalizer" || tab === "settings" ? tab : "headset"} />
     {:else if tab === "assignments" && device.capabilities.aula}
       <AulaAssignments {device} />
     {:else if tab === "sensitivity"}

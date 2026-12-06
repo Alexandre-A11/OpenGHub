@@ -965,5 +965,14 @@
   "{what} — not applied: {error}": "{what} — não aplicado: {error}",
   "— change it in Settings.": "— mude isso em Configurações.",
   "— shown in full; these are keystrokes your device will type": "— mostrado por completo; são as teclas que seu dispositivo vai digitar",
-  "”, not where it is.": "”, não onde ela fica."
+  "”, not where it is.": "”, não onde ela fica.",
+  "Colour {n}": "Cor {n}",
+  "Dongle": "Dongle",
+  "Drag the points on the curve, or focus one and use the arrow keys.": "Arraste os pontos da curva, ou selecione um e use as setas do teclado.",
+  "Reading the equalizer…": "Lendo o equalizador…",
+  "Switch the equalizer on to shape the sound.": "Ligue o equalizador para ajustar o som.",
+  "The dial and the microphone follow the headset's own controls.": "O dial e o microfone seguem os controles do próprio fone.",
+  "Zone": "Zona",
+  "EQUALIZER": "EQUALIZADOR",
+  "SETTINGS": "CONFIGURAÇÕES"
 }
