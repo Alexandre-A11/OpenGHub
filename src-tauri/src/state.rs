@@ -253,7 +253,7 @@ struct Inner {
     aula: HashMap<String, AulaHandle>,
     /// JBL headset dongles, also outside HID++.
     jbl: HashMap<String, JblHandle>,
-    /// AULA 2.4 GHz receivers, read-only.
+    /// AULA 2.4 GHz receivers.
     aula_rx: HashMap<String, crate::aula_rx::RxHandle>,
     /// A receiver whose keyboard did not answer (asleep): scan again.
     aula_rx_waiting: bool,
@@ -1685,7 +1685,7 @@ impl Inner {
             seen.push(id);
         }
 
-        // AULA keyboards over their 2.4 GHz receiver: read-only. The receiver
+        // AULA keyboards over their 2.4 GHz receiver (aula_rx.rs). The receiver
         // id is used by other keyboards too, so only one that reports the
         // F75's model byte is taken; one asleep is picked up on a later scan.
         self.aula_rx_waiting = false;
@@ -1698,7 +1698,7 @@ impl Inner {
                 match aula_rx::RxHandle::open(api, path) {
                     Ok(h) => match h.model() {
                         Ok(aula::MODEL_F75) => {
-                            log::info!("AULA F75 over its 2.4 GHz receiver on {path} (read-only)");
+                            log::info!("AULA F75 over its 2.4 GHz receiver on {path}");
                             self.aula_rx.insert(id.clone(), h);
                         }
                         Ok(other) => {
