@@ -7,12 +7,13 @@
   import { configStore } from "$lib/stores/config.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import type { Device } from "$lib/types";
-  import { artworkIds, batteryIcon, connectionIcon, connectionLabel, defaultTab, kindIcon } from "$lib/device-ui";
+  import { artworkIds, batteryIcon, connectionIcon, connectionLabel, defaultTab, tabsFor } from "$lib/device-ui";
   import DeviceArt, { type ZoneGlow } from "./DeviceArt.svelte";
   import Icon from "./Icon.svelte";
 
   interface Props {
     device: Device;
+    compact: boolean;
     /** Per-device lighting colour from the active profile, for the render's glow. */
     glow?: string | null;
     brightness?: number;
@@ -20,17 +21,26 @@
     zones?: ZoneGlow[];
   }
 
-  let { device, glow = null, brightness = 100, zones = [] }: Props = $props();
+  let { device, compact, glow = null, brightness = 100, zones = [] }: Props = $props();
 
-  /**
-   * G HUB's cards carry one button, bottom right: the on-board memory mode
-   * toggle. Devices without onboard profiles get a shortcut to their settings.
-   */
+  const tabs = $derived(tabsFor(device));
+  const settings = $derived(tabs.find((tab) => tab.id === "settings"));
+  const primary = $derived(defaultTab(device));
+  const shortcut = $derived(
+    device.capabilities.jbl
+      ? tabs.find((tab) => tab.id === "equalizer")
+      : tabs.find((tab) => tab.id !== primary && tab.id !== "settings"),
+  );
+  const connection = $derived(
+    device.capabilities.aulaReceiver ? "2.4 GHz" :
+    device.capabilities.jbl ? t("Dongle") : t(connectionLabel(device.connection)),
+  );
+  const actionLabel = $derived(device.capabilities.onboardMemory
+    ? t("Toggle on-board memory mode") : t("Device settings"));
   const settingsHref = $derived(`/device/${device.id}/settings`);
   let switching = $state(false);
 
-  async function toggleOnboard(event: MouseEvent) {
-    event.stopPropagation();
+  async function toggleOnboard() {
     if (!device.capabilities.onboardMemory) {
       goto(settingsHref);
       return;
@@ -49,40 +59,35 @@
     }
   }
 
-  function open() {
-    goto(`/device/${device.id}/${defaultTab(device)}`);
-  }
-
-  function openAction(event: MouseEvent, href: string) {
-    event.stopPropagation();
-    goto(href);
-  }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<div
-  class="card"
-  class:wide={device.kind === "keyboard"}
-  class:offline={!device.online}
-  onclick={open}
-  role="button"
-  tabindex="0"
-  onkeydown={(e) => (e.key === "Enter" || e.key === " ") && open()}
->
+<article class="card" class:compact class:offline={!device.online}>
   <header>
-    <h3>{device.name}</h3>
+    <h3>
+      <a href="/device/{device.id}/{primary}">{device.name}</a>
+    </h3>
     <div class="status">
-      {#if device.battery}
-        <span class="pct" class:low={device.battery.percentage <= 20}>
-          {device.battery.percentage}%
-        </span>
-        <Icon name={batteryIcon(device.battery)} size={16} strokeWidth={1.5} />
+      {#if !device.online}
+        <span>{t("Offline")}</span>
+      {:else}
+        <Icon name={connectionIcon(device.connection)} size={16} strokeWidth={1.5} />
+        <span>{connection}</span>
+        {#if device.battery}
+          <span class="battery" class:low={device.battery.percentage <= 20}>
+            <Icon name={batteryIcon(device.battery)} size={16} strokeWidth={1.5} />
+            {device.battery.percentage}%
+          </span>
+        {/if}
       {/if}
-      <Icon name={connectionIcon(device.connection)} size={16} strokeWidth={1.5} />
-      <span>{device.capabilities.aulaReceiver ? "2.4 GHz" : device.capabilities.jbl ? t("Dongle") : t(connectionLabel(device.connection))}</span>
     </div>
-    {#if configStore.active && !device.onboardMode}
-      <p class="profile">{t("Active profile: {name}", { name: configStore.active.name })}</p>
+    {#if device.online}
+      <p class="profile">
+        {#if device.onboardMode}
+          {t("On-board memory mode")}
+        {:else if configStore.active}
+          {t("Active profile: {name}", { name: configStore.active.name })}
+        {/if}
+      </p>
     {/if}
   </header>
 
@@ -106,32 +111,39 @@
   {/if}
 
   <footer>
-    <button
-      class="action"
-      class:on={device.onboardMode === true}
-      title={device.capabilities.onboardMemory
-        ? `On-board memory mode: ${device.onboardMode ? "on" : "off"}`
-        : "Device settings"}
-      aria-label={t(device.capabilities.onboardMemory ? "Toggle on-board memory mode" : "Device settings")}
-      disabled={switching}
-      onclick={toggleOnboard}
-    >
-      <Icon name={device.capabilities.onboardMemory ? (device.onboardMode ? "chip" : "onboardOff") : "gear"} size={20} strokeWidth={1.6} />
-    </button>
+    {#if device.online && device.dpi}
+      <a class="dpi" href="/device/{device.id}/sensitivity">{device.dpi.current} DPI</a>
+    {/if}
+    {#if shortcut && device.online}
+      <a class="shortcut" href="/device/{device.id}/{shortcut.id}">
+        <Icon name={shortcut.icon} size={17} />
+        {t(shortcut.label)}
+      </a>
+    {/if}
+    {#if settings || device.capabilities.onboardMemory}
+      <button
+        class="action"
+        class:on={device.onboardMode === true}
+        title={actionLabel}
+        aria-label={actionLabel}
+        aria-pressed={device.capabilities.onboardMemory ? !!device.onboardMode : undefined}
+        disabled={switching}
+        onclick={toggleOnboard}
+      >
+        <Icon name={device.capabilities.onboardMemory ? (device.onboardMode ? "chip" : "onboardOff") : "gear"} size={20} strokeWidth={1.6} />
+      </button>
+    {/if}
   </footer>
-
-  {#if !device.online}
-    <div class="badge"><Icon name={kindIcon(device.kind)} size={12} /> {t("Offline")}</div>
-  {/if}
-</div>
+</article>
 
 <style>
   .card {
     position: relative;
     display: flex;
     flex-direction: column;
-    height: 395px;
-    padding: 22px 22px 18px;
+    min-width: 0;
+    height: clamp(360px, 48vh, 430px);
+    padding: 20px;
     border: 1px solid transparent;
     border-radius: var(--radius-lg);
     background: var(--surface);
@@ -147,7 +159,7 @@
     border-color: var(--line-strong);
   }
 
-  .card:active {
+  .card:has(h3 a:active) {
     transform: scale(0.995);
   }
 
@@ -160,6 +172,7 @@
   }
 
   h3 {
+    overflow-wrap: anywhere;
     font-size: 19px;
     font-weight: 700;
     letter-spacing: -0.02em;
@@ -170,32 +183,42 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 18px;
-    color: var(--text-dimmer);
+    flex-wrap: wrap;
+    min-height: 18px;
+    font-size: 13px;
+    color: var(--text-dim);
   }
 
   .profile {
     margin-top: 6px;
     font-size: 12px;
     color: var(--text-dim);
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .pct {
-    font-size: 1rem;
+  .battery {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    font-size: 14px;
     letter-spacing: 0.02em;
     color: var(--text-dim);
     font-weight: bold;
   }
 
-  .pct.low {
+  .battery.low {
     color: var(--warning);
   }
 
   .art {
+    pointer-events: none;
     flex: 1;
     min-height: 0;
-    padding: 12px 24px 4px;
+    padding: 12px 6px;
     overflow: hidden;
   }
 
@@ -214,12 +237,16 @@
   footer {
     flex: none;
     display: flex;
-    justify-content: flex-end;
-    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
     min-height: 28px;
   }
 
   .action {
+    margin-left: auto;
     display: grid;
     place-items: center;
     width: 40px;
@@ -242,19 +269,74 @@
     color: #fff;
   }
 
-  .badge {
+  h3 a {
+    color: var(--text);
+  }
+
+  h3 a::after {
+    content: "";
     position: absolute;
-    top: 14px;
-    right: 16px;
-    display: flex;
+    inset: 0;
+    border-radius: var(--radius-lg);
+  }
+
+  h3 a:focus-visible::after {
+    outline: 2px solid var(--accent);
+  }
+
+  footer a, .action {
+    position: relative;
+  }
+
+  footer a {
+    display: inline-flex;
+    gap: 6px;
     align-items: center;
-    gap: 5px;
-    padding: 3px 8px;
-    border-radius: var(--radius-pill);
-    background: var(--surface-3);
-    font-size: 10px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    min-height: 36px;
+    font-size: 13px;
     color: var(--text-dim);
+  }
+
+  .dpi {
+    color: var(--accent);
+    font-weight: 700;
+    margin-right: auto;
+  }
+
+  footer a:hover {
+    color: var(--text);
+  }
+
+  .compact {
+    flex-direction: row;
+    align-items: center;
+    gap: 24px;
+    height: auto;
+    min-height: 120px;
+    padding: 12px 24px;
+  }
+
+  .compact header {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .compact .art {
+    order: -1;
+    flex: 0 0 112px;
+    min-height: 0;
+    height: 96px;
+    padding: 0;
+  }
+
+  .compact .battery {
+    margin-left: 12px;
+  }
+
+  .compact footer {
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    gap: 20px;
   }
 </style>
