@@ -51,6 +51,7 @@
      * `shifter` / `pedals` are a wheel's accessories.
      */
     variant?: "front" | "thumb" | "side" | "shifter" | "pedals";
+    thumbnail?: string;
     class?: string;
   }
 
@@ -65,12 +66,14 @@
     onzonemove,
     productIds = [],
     variant = "front",
+    thumbnail,
     class: className = "",
   }: Props = $props();
 
-  let imageFailed = $state(false);
+  let failedPhotos = $state<string[]>([]);
   const photo = $derived.by(() => {
-    if (productIds.length === 0 || imageFailed) return null;
+    if (thumbnail && !failedPhotos.includes(thumbnail)) return thumbnail;
+    if (productIds.length === 0) return null;
     if (variant === "thumb") return artwork.thumbFor(productIds);
     if (variant === "side") return artwork.sideFor(productIds) ?? artwork.forProductIds(productIds);
     if (variant === "shifter") return artwork.shifterFor(productIds);
@@ -177,7 +180,7 @@
 </script>
 
 <div class="art {className}">
-  {#if photo}
+  {#if photo && !failedPhotos.includes(photo)}
     <!--
       A photo is a fixed image, so the lighting is composited on top: one
       screen-blended blob per lit zone, positioned by the zone's reported
@@ -190,7 +193,7 @@
       bind:clientWidth={boxW}
       bind:clientHeight={boxH}
     >
-      <img src={photo} alt="" class="photo" onerror={() => (imageFailed = true)} />
+      <img src={photo} alt="" class="photo" onerror={() => { if (photo) failedPhotos.push(photo); }} />
       {#each litZones as zone (zone.index)}
         {#if zone.rect && layoutView}
           <!--

@@ -17,6 +17,16 @@ class ArtworkStore {
   layouts = $state<Record<string, ArtworkLayout>>({});
   dir = $state("");
   loaded = $state(false);
+  aulaVariant = $state("");
+  aulaPhoto = $state("");
+
+  async chooseAulaPhoto(variant: string) {
+    const path = variant ? await api.fetchAulaPhoto(variant) : "";
+    const convert = await this.converter();
+    localStorage.setItem("openghub.aulaPhoto", variant);
+    this.aulaVariant = variant;
+    this.aulaPhoto = path ? convert(path) : "";
+  }
 
   async load() {
     try {
@@ -31,6 +41,13 @@ class ArtworkStore {
         else next[key] = convert(path);
       }
       this.images = next;
+      if (api.isTauri) {
+        const variant = localStorage.getItem("openghub.aulaPhoto") ?? "";
+        if (/^[a-z-]+$/.test(variant)) {
+          this.aulaVariant = variant;
+          this.aulaPhoto = convert(`${dir}/aula-f75-${variant}.png`);
+        }
+      }
 
       // Layouts are small JSON; pull them through IPC rather than the asset protocol.
       const layouts: Record<string, ArtworkLayout> = {};

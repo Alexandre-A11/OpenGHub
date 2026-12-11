@@ -4,6 +4,7 @@
   import { goto } from "$app/navigation";
   import * as api from "$lib/api";
   import { deviceStore } from "$lib/stores/devices.svelte";
+  import { artwork } from "$lib/stores/artwork.svelte";
   import { configStore } from "$lib/stores/config.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import type { Device } from "$lib/types";
@@ -93,6 +94,7 @@
 
   <div class="art" class:keyboard={device.capabilities.aula}>
     <DeviceArt
+      thumbnail={device.capabilities.aula ? artwork.aulaPhoto : undefined}
       kind={device.kind}
       productIds={artworkIds(device)}
       zoneProductIds={artworkIds(device)}

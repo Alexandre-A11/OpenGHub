@@ -946,6 +946,35 @@ pub async fn get_config(store: State<'_, Store>) -> Result<Config> {
 }
 
 #[tauri::command]
+pub async fn backup_profiles(store: State<'_, Store>, path: String) -> Result<()> {
+    store.ensure_loaded()?;
+    let path = std::path::Path::new(&path);
+    if path == store.path() || (path.exists() && path.canonicalize().ok() == store.path().canonicalize().ok()) {
+        return Err(Error::other("Choose a different backup file."));
+    }
+    crate::profile_backup::ProfileBackup::from_config(&store.get()).save(path)
+}
+
+#[tauri::command]
+pub async fn preview_profile_backup(contents: String) -> Result<(usize, usize)> {
+    Ok(crate::profile_backup::ProfileBackup::parse(&contents)?.summary())
+}
+
+#[tauri::command]
+pub async fn restore_profiles(
+    app: AppHandle,
+    store: State<'_, Store>,
+    contents: String,
+) -> Result<(Config, String)> {
+    let backup = crate::profile_backup::ProfileBackup::parse(&contents)?;
+    let (config, recovery) = store.restore_profiles(backup)?;
+    let _ = app.emit(EVENT_CONFIG_CHANGED, &config);
+    crate::apply_all_profiles(&app);
+    crate::refresh_tray_menu(&app);
+    Ok((config, recovery.display().to_string()))
+}
+
+#[tauri::command]
 pub async fn save_config(store: State<'_, Store>, config: Config) -> Result<Config> {
     store.replace(config)
 }

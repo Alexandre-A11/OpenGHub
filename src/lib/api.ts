@@ -241,6 +241,12 @@ export const setDemoMode = (enabled: boolean) =>
 // -- profiles & settings ---------------------------------------------------
 
 export const getConfig = () => call<Config>("get_config");
+export const backupProfiles = (path: string) => call<void>("backup_profiles", { path });
+export const previewProfileBackup = (contents: string) =>
+  call<[number, number]>("preview_profile_backup", { contents });
+export const restoreProfiles = (contents: string) =>
+  call<[Config, string]>("restore_profiles", { contents });
+export const fetchAulaPhoto = (variant: string) => call<string>("fetch_aula_photo", { variant });
 export const saveConfig = (config: Config) => call<Config>("save_config", { config });
 export const setActiveProfile = (profileId: string) =>
   call<Config>("set_active_profile", { profileId });

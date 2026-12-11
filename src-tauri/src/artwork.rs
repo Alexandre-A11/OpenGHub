@@ -73,7 +73,7 @@ pub fn photo_source(device: &crate::state::DeviceSnapshot) -> Option<(u16, &'sta
 /// Preserve imported renders and publish complete thumbnails atomically.
 pub fn fetch_device(device: &crate::state::DeviceSnapshot) -> Result<crate::depot::ImportedDevice, crate::hidpp::Error> {
     use crate::hidpp::Error;
-    use std::io::{Read, Write};
+    use std::io::Write;
 
     let mut ids = device.model_ids.clone();
     ids.push(device.product_id);
@@ -85,20 +85,7 @@ pub fn fetch_device(device: &crate::state::DeviceSnapshot) -> Result<crate::depo
         files.contains_key(&key(*id)) || files.contains_key(&format!("{id:04x}-thumb"))
     });
     if !existing {
-        let mut bytes = Vec::new();
-        const LIMIT: u64 = 6 * 1024 * 1024;
-        ureq::get(url)
-            .timeout(std::time::Duration::from_secs(20))
-            .call()
-            .map_err(|e| Error::other(format!("photo download failed: {e}")))?
-            .into_reader()
-            .take(LIMIT + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| Error::other(e.to_string()))?;
-        if bytes.len() as u64 > LIMIT || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-            return Err(Error::other("invalid device photo"));
-        }
-        tauri::image::Image::from_bytes(&bytes).map_err(|e| Error::other(e.to_string()))?;
+        let bytes = download_png(url)?;
         let dir = ensure_dir().map_err(|e| Error::other(e.to_string()))?;
         let mut file = tempfile::NamedTempFile::new_in(&dir).map_err(|e| Error::other(e.to_string()))?;
         file.write_all(&bytes).map_err(|e| Error::other(e.to_string()))?;
@@ -115,6 +102,58 @@ pub fn fetch_device(device: &crate::state::DeviceSnapshot) -> Result<crate::depo
         views: Vec::new(),
         has_thumbnail: !existing || files.contains_key(&format!("{pid:04x}-thumb")),
     })
+}
+
+fn download_png(url: &str) -> Result<Vec<u8>, crate::hidpp::Error> {
+    use crate::hidpp::Error;
+    use std::io::Read;
+
+    let mut bytes = Vec::new();
+    const LIMIT: u64 = 6 * 1024 * 1024;
+    ureq::get(url)
+        .timeout(std::time::Duration::from_secs(20))
+        .call()
+        .map_err(|e| Error::other(format!("photo download failed: {e}")))?
+        .into_reader()
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| Error::other(e.to_string()))?;
+    if bytes.len() as u64 > LIMIT || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err(Error::other("invalid device photo"));
+    }
+    tauri::image::Image::from_bytes(&bytes).map_err(|e| Error::other(e.to_string()))?;
+    Ok(bytes)
+}
+
+/// Keep colour variants independent of both transport-specific thumbnails.
+#[tauri::command]
+pub async fn fetch_aula_photo(variant: String) -> Result<String, crate::hidpp::Error> {
+    use crate::hidpp::Error;
+    use std::io::Write;
+
+    let file = match variant.as_str() {
+        "black" => "AULA_F75_01_ed418bd1-5a54-48e0-81fa-7bff45c56574",
+        "black-grey" => "IMG_6052",
+        "black-yellow" => "AULA_F75_ISO-ES_BK_01",
+        "light-blue" => "AULA_F75_ISO-ES_SSBL_01",
+        "pink" => "AULA_F75_Gradient_Pink_1",
+        "black-pink" => "IMG_6837",
+        "purple" => "IMG_6049",
+        "blue" => "IMG_6046",
+        _ => return Err(Error::other("Unknown AULA colour.")),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = ensure_dir().map_err(|e| Error::other(e.to_string()))?;
+        let path = dir.join(format!("aula-f75-{variant}.png"));
+        if !path.is_file() {
+            let url = format!("https://aulagear.com/cdn/shop/files/{file}.png?width=350");
+            let bytes = download_png(&url)?;
+            let mut temp = tempfile::NamedTempFile::new_in(&dir).map_err(|e| Error::other(e.to_string()))?;
+            temp.write_all(&bytes).map_err(|e| Error::other(e.to_string()))?;
+            temp.persist(&path).map_err(|e| Error::other(e.to_string()))?;
+        }
+        Ok(path.display().to_string())
+    }).await.map_err(|e| Error::other(e.to_string()))?
 }
 
 /// True for `c08d`, `c08d-side`, `c08d-thumb`, `c08d-zone2`, `c08d.layout`.
