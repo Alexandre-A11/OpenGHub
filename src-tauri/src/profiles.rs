@@ -519,6 +519,26 @@ impl Store {
         Ok(result)
     }
 
+    pub fn restore_profiles(&self, backup: crate::profile_backup::ProfileBackup) -> Result<(Config, PathBuf), Error> {
+        self.ensure_loaded()?;
+        let mut current = self.config.lock();
+        let dir = self.path.with_file_name("backups");
+        fs::create_dir_all(&dir).map_err(|e| Error::other(e.to_string()))?;
+        let recovery = tempfile::Builder::new()
+            .prefix("before-restore-")
+            .suffix(".json")
+            .tempfile_in(dir)
+            .map_err(|e| Error::other(e.to_string()))?
+            .into_temp_path();
+        crate::profile_backup::ProfileBackup::from_config(&current).save(&recovery)?;
+        let path = recovery.keep().map_err(|e| Error::other(e.to_string()))?;
+        let mut next = current.clone();
+        backup.apply(&mut next);
+        self.persist(&next)?;
+        *current = next.clone();
+        Ok((next, path))
+    }
+
     pub fn device_profile(&self, device_id: &str) -> DeviceProfile {
         let cfg = self.config.lock();
         cfg.profiles
@@ -560,6 +580,46 @@ fn config_path() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profile_restore_preserves_machine_settings_and_keeps_a_recovery_copy() {
+        use crate::profile_backup::ProfileBackup;
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::load_from(dir.path().join("config.json"));
+        store.update(|c| {
+            c.settings.screen_restore_token = Some("local-only".into());
+            c.profiles[0].script = Some("example".into());
+        }).unwrap();
+        let path = dir.path().join("export.json");
+        ProfileBackup::from_config(&store.get()).save(&path).unwrap();
+        let text = fs::read_to_string(path).unwrap();
+        assert!(!text.contains("local-only"));
+        store.update(|c| {
+            c.profiles[0].name = "Newer".into();
+            c.settings.author_name = "Local".into();
+        }).unwrap();
+        let backup = ProfileBackup::parse(&text).unwrap();
+        assert_eq!(backup.summary(), (1, 1));
+        let (restored, recovery) = store.restore_profiles(backup).unwrap();
+        assert_eq!(restored.settings.author_name, "Local");
+        assert_eq!(restored.profiles[0].name, "Desktop: Default");
+        let prior = ProfileBackup::parse(&fs::read_to_string(recovery).unwrap()).unwrap();
+        store.restore_profiles(prior).unwrap();
+        assert_eq!(Store::load_from(store.path().clone()).get().profiles[0].name, "Newer");
+    }
+
+    #[test]
+    fn invalid_backups_are_rejected_before_restore() {
+        use crate::profile_backup::ProfileBackup;
+        let backup = ProfileBackup::from_config(&Config::default());
+        let mut value = serde_json::to_value(backup).unwrap();
+        value["activeProfile"] = "missing".into();
+        assert!(ProfileBackup::parse(&value.to_string()).is_err());
+        value["activeProfile"] = "default".into();
+        value["profiles"] = serde_json::json!([value["profiles"][0], value["profiles"][0]]);
+        assert!(ProfileBackup::parse(&value.to_string()).is_err());
+        assert!(ProfileBackup::parse("{}").is_err());
+    }
 
     #[test]
     fn failed_save_preserves_memory_and_unreadable_config_is_protected() {

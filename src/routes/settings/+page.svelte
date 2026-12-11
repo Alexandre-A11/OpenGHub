@@ -29,6 +29,20 @@
   let fetching = $state(false);
   let lastImport = $state<import("$lib/types").ImportReport | null>(null);
 
+  let choosingPhoto = $state(false);
+
+  async function choosePhoto(select: HTMLSelectElement) {
+    choosingPhoto = true;
+    try {
+      await artwork.chooseAulaPhoto(select.value);
+    } catch (e) {
+      select.value = artwork.aulaVariant;
+      ui.toast(api.errorMessage(e), "error", 6000);
+    } finally {
+      choosingPhoto = false;
+    }
+  }
+
   onMount(async () => {
     configPath = await api.getConfigPath().catch(() => "unavailable");
     autostart = await api.getAutostart().catch(() => null);
@@ -307,6 +321,25 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="046d", TAG+="uaccess"`;
 
   <section class="card panel">
     <h2 class="section-title">{t("Device artwork")}</h2>
+    {#if api.isTauri}
+      <label class="lang-row">
+        <span>{t("AULA F75 photo")}</span>
+        <select value={artwork.aulaVariant} disabled={choosingPhoto} onchange={(e) => choosePhoto(e.currentTarget)}>
+          <option value="">{t("Default photo")}</option>
+          <option value="black">{t("Black")}</option>
+          <option value="black-grey">{t("Black and grey (07)")}</option>
+          <option value="black-yellow">{t("Black and yellow")}</option>
+          <option value="light-blue">{t("White and light blue")}</option>
+          <option value="blue">{t("Gradient blue")}</option>
+          <option value="pink">{t("Pink")}</option>
+          <option value="black-pink">{t("Black and pink")}</option>
+          <option value="purple">{t("White and purple")}</option>
+        </select>
+      </label>
+      {#if artwork.aulaPhoto}
+        <img class="aula-preview" src={artwork.aulaPhoto} alt="AULA F75" />
+      {/if}
+    {/if}
     <p class="lede">
       {t("OpenGHub ships drawings rather than photos — Logitech's product renders are their copyright, so none are bundled. Drop an image named after the product id into the folder below and it replaces the drawing on that device's card.")}
     </p>
@@ -348,6 +381,12 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="046d", TAG+="uaccess"`;
     font-size: 12px;
     color: var(--text-dim);
     max-width: 52ch;
+  }
+
+  .aula-preview {
+    width: 220px;
+    height: 108px;
+    object-fit: cover;
   }
 
   .lang-row select {

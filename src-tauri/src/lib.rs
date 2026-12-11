@@ -26,6 +26,7 @@ pub mod sandbox;
 pub mod scripting;
 pub mod hidpp;
 pub mod i18n;
+mod profile_backup;
 pub mod profiles;
 pub mod state;
 pub mod recorder;
@@ -195,6 +196,7 @@ pub fn run() {
             commands::restore_onboard_memory,
             commands::import_ghub_program_data,
             commands::fetch_device_artwork,
+            artwork::fetch_aula_photo,
             commands::get_ghub_cache_info,
             commands::get_artwork_layout,
             commands::get_artwork,
@@ -203,6 +205,9 @@ pub fn run() {
             commands::set_demo_mode,
             commands::get_config,
             commands::save_config,
+            commands::backup_profiles,
+            commands::preview_profile_backup,
+            commands::restore_profiles,
             commands::set_active_profile,
             commands::create_profile,
             commands::delete_profile,

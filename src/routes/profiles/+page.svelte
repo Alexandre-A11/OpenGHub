@@ -170,6 +170,60 @@
     }
   }
 
+  let backupBusy = $state(false);
+  let recoveryPath = $state("");
+  const backupFilters = [{ name: "OpenGHub Plus", extensions: ["json"] }];
+
+  async function backupProfiles() {
+    if (backupBusy) return;
+    backupBusy = true;
+    try {
+      const { save } = await import("@tauri-apps/plugin-dialog");
+      const path = await save({
+        title: t("Back up profiles"),
+        defaultPath: `openghub-profiles-${new Date().toISOString().slice(0, 10)}.json`,
+        filters: backupFilters,
+      });
+      if (!path) return;
+      await api.backupProfiles(path);
+      ui.toast(t("Profile backup saved."), "success");
+    } catch (e) {
+      ui.toast(api.errorMessage(e), "error", 7000);
+    } finally {
+      backupBusy = false;
+    }
+  }
+
+  async function restoreProfiles(recovery?: string) {
+    if (backupBusy) return;
+    backupBusy = true;
+    try {
+      const { open, confirm } = await import("@tauri-apps/plugin-dialog");
+      const path = recovery ?? await open({ title: t("Restore profiles"), filters: backupFilters });
+      if (!path) return;
+      const contents = await api.readTextFile(path);
+      const [count, scripts] = await api.previewProfileBackup(contents);
+      const message = [
+        t("Replace your current profiles with the {count} in this file? The active profile will be applied to connected devices.", { count }),
+        t("A recovery copy will be saved before restoring."),
+        scripts ? t("This backup contains Lua scripts that can run automatically. Restore only if you trust the file.") : "",
+        path,
+      ].filter(Boolean).join("\n\n");
+      if (!await confirm(message, { title: t("Restore profiles"), kind: "warning",
+        okLabel: t("Restore profiles"), cancelLabel: t("Cancel") })) return;
+      const [config, previous] = await api.restoreProfiles(contents);
+      configStore.apply(config);
+      recoveryPath = previous;
+      filter = "all";
+      search = "";
+      ui.toast(t("Profiles restored."), "success");
+    } catch (e) {
+      ui.toast(api.errorMessage(e), "error", 7000);
+    } finally {
+      backupBusy = false;
+    }
+  }
+
   async function save(patch: Partial<typeof configStore.settings>) {
     try {
       await configStore.saveSettings({ ...configStore.settings, ...patch });
@@ -195,6 +249,17 @@
         </button>
       {/each}
     </nav>
+
+    {#if api.isTauri}
+      <div class="backup">
+        <button class="filter" disabled={backupBusy} onclick={backupProfiles}>{t("Back up profiles")}</button>
+        <button class="filter" disabled={backupBusy} onclick={() => restoreProfiles()}>{t("Restore profiles")}</button>
+        {#if recoveryPath}
+          <button class="filter" disabled={backupBusy} onclick={() => restoreProfiles(recoveryPath)}>{t("Undo restore")}</button>
+          <p>{t("Recovery copy")}<br />{recoveryPath}</p>
+        {/if}
+      </div>
+    {/if}
 
     <div class="switching">
       <h2>
@@ -432,7 +497,23 @@
     display: flex;
     flex-direction: column;
     padding: 34px 18px 28px 44px;
+    overflow-y: auto;
     border-right: 1px solid var(--line);
+  }
+
+  .backup {
+    display: grid;
+    margin: 18px 0 24px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .backup p {
+    padding: 6px 12px;
+    overflow-wrap: anywhere;
+    user-select: text;
+    font-size: 12px;
+    color: var(--text-dim);
   }
 
   .filters {
