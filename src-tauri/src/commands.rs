@@ -2054,17 +2054,14 @@ pub async fn import_ghub_program_data(path: String) -> Result<crate::depot::Impo
     .map_err(|e| Error::other(e.to_string()))?
 }
 
-/// Downloads a connected device's depot from Logitech's CDN — what G HUB does
-/// on first sight of a device — and imports it. Needs a cached depository.
+/// Downloads a model photo or imports artwork from a cached Logitech depot.
 #[tauri::command]
 pub async fn fetch_device_artwork(
     manager: State<'_, DeviceManager>,
     device_id: String,
 ) -> Result<crate::depot::ImportedDevice> {
     let snapshot = manager.snapshot(&device_id).ok_or(Error::NotConnected)?;
-    let mut ids = snapshot.model_ids.clone();
-    ids.push(snapshot.product_id);
-    tauri::async_runtime::spawn_blocking(move || crate::depot::fetch_for_product_ids(&ids))
+    tauri::async_runtime::spawn_blocking(move || crate::artwork::fetch_device(&snapshot))
         .await
         .map_err(|e| Error::other(e.to_string()))?
 }
