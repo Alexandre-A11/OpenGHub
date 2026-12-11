@@ -79,6 +79,15 @@
     color: var(--cyan);
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .mark:is(:hover, :focus-visible) svg {
+      animation: gear-turn 550ms ease-out;
+    }
+    @keyframes gear-turn {
+      to { transform: rotate(360deg); }
+    }
+  }
+
   .tabs {
     display: flex;
     align-items: stretch;

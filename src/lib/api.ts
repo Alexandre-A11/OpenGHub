@@ -98,6 +98,7 @@ export const events = {
   batteryUpdate: "battery-update",
   deviceUpdated: "device-updated",
   activeApplication: "active-application",
+  automaticProfileSwitch: "automatic-profile-switch",
   configChanged: "config-changed",
   navigate: "navigate",
   firmwareProgress: "firmware-progress",

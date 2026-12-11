@@ -333,7 +333,7 @@
   "Game Mode": "Modo de jogo",
   "Game Mode off.": "Modo de jogo desligado.",
   "Game Mode on.": "Modo de jogo ligado.",
-  "Game detected — profile switched.": "Jogo detectado — perfil trocado.",
+  "Active profile: {name}": "Perfil ativo: {name}",
   "Game profiles": "Perfis de jogos",
   "Gamepad mode": "Modo controle",
   "Games": "Jogos",

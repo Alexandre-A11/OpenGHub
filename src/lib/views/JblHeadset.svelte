@@ -261,7 +261,7 @@
   }
 </script>
 
-<DeviceWorkspace title={t(titles[section])} >
+<DeviceWorkspace title={t(titles[section])} fullStage>
   {#snippet panel()}
     {#if !status}
       <p class="hint">{t("Reading the headset…")}</p>
@@ -491,6 +491,7 @@
 
   .swatches {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
@@ -533,7 +534,14 @@
 
   /* A segmented control keeps its own width rather than the panel's. */
   .group :global(.segmented) {
+    max-width: 100%;
+    flex-wrap: wrap;
     align-self: flex-start;
+  }
+
+  .group :global(.segment) {
+    white-space: normal;
+    flex: 1 1 auto;
   }
 
   .eq-stage {

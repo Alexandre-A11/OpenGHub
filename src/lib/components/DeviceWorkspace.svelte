@@ -8,6 +8,7 @@
   interface Props {
     /** Section heading, e.g. "LIGHTSYNC". */
     title: string;
+    fullStage?: boolean;
     panel: Snippet;
     stage: Snippet;
     /** Optional row under the render, for stage-wide actions. */
@@ -18,7 +19,7 @@
     stageAlign?: "center" | "top";
   }
 
-  let { title, panel, stage, stageFooter, stageAside, stageAlign = "center" }: Props = $props();
+  let { title, fullStage = false, panel, stage, stageFooter, stageAside, stageAlign = "center" }: Props = $props();
 </script>
 
 <div class="workspace">
@@ -31,7 +32,7 @@
     {#if stageAside}
       <div class="stage-aside">{@render stageAside()}</div>
     {/if}
-    <div class="render" class:top={stageAlign === "top"}>{@render stage()}</div>
+    <div class="render" class:full={fullStage} class:top={stageAlign === "top"}>{@render stage()}</div>
     {#if stageFooter}
       <div class="stage-footer">{@render stageFooter()}</div>
     {/if}
@@ -89,6 +90,13 @@
     min-height: 0;
     margin-top: 24px;
     overflow: hidden;
+  }
+
+  .render.full {
+    flex: 1;
+    margin-top: 0;
+    overflow: auto;
+    align-items: safe center;
   }
 
   .render.top {

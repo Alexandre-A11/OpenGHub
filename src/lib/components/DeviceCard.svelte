@@ -4,9 +4,10 @@
   import { goto } from "$app/navigation";
   import * as api from "$lib/api";
   import { deviceStore } from "$lib/stores/devices.svelte";
+  import { configStore } from "$lib/stores/config.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import type { Device } from "$lib/types";
-  import { artworkIds, batteryIcon, connectionIcon, defaultTab, kindIcon } from "$lib/device-ui";
+  import { artworkIds, batteryIcon, connectionIcon, connectionLabel, defaultTab, kindIcon } from "$lib/device-ui";
   import DeviceArt, { type ZoneGlow } from "./DeviceArt.svelte";
   import Icon from "./Icon.svelte";
 
@@ -77,14 +78,12 @@
         </span>
         <Icon name={batteryIcon(device.battery)} size={16} strokeWidth={1.5} />
       {/if}
-      <!-- {#if device.capabilities.onboardMemory}
-        <Icon name="chip" size={13} strokeWidth={1.5} />
-      {/if} -->
       <Icon name={connectionIcon(device.connection)} size={16} strokeWidth={1.5} />
-      <!-- {#if device.capabilities.lighting}
-        <Icon name="eye" size={13} strokeWidth={1.5} />
-      {/if} -->
+      <span>{device.capabilities.aulaReceiver ? "2.4 GHz" : device.capabilities.jbl ? t("Dongle") : t(connectionLabel(device.connection))}</span>
     </div>
+    {#if configStore.active && !device.onboardMode}
+      <p class="profile">{t("Active profile: {name}", { name: configStore.active.name })}</p>
+    {/if}
   </header>
 
   <div class="art">
@@ -173,6 +172,13 @@
     gap: 6px;
     height: 18px;
     color: var(--text-dimmer);
+  }
+
+  .profile {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text-dim);
+    overflow-wrap: anywhere;
   }
 
   .pct {

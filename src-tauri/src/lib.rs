@@ -601,7 +601,11 @@ fn spawn_application_watcher(app: tauri::AppHandle) {
                 if profile.id != cfg.active_profile {
                     log::info!("switching to profile '{}'", profile.name);
                     let id = profile.id.clone();
-                    let _ = store.update(|c| c.active_profile = id);
+                    if let Err(e) = store.update(|c| c.active_profile = id) {
+                        log::error!("could not switch profile: {e}");
+                        continue;
+                    }
+                    let _ = app.emit("automatic-profile-switch", &profile.name);
                     let _ = app.emit(commands::EVENT_CONFIG_CHANGED, store.get());
                     apply_all_profiles(&app);
                 }

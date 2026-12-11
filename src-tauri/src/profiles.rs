@@ -466,25 +466,36 @@ impl Default for Config {
 pub struct Store {
     path: PathBuf,
     config: Mutex<Config>,
+    load_error: Option<String>,
 }
 
 impl Store {
-    /// Loads the config, falling back to defaults if it is missing or corrupt.
-    /// A corrupt file is kept aside rather than overwritten.
     pub fn load() -> Self {
-        let path = config_path();
-        let config = match fs::read_to_string(&path) {
-            Ok(text) => match serde_json::from_str::<Config>(&text) {
-                Ok(cfg) => cfg,
-                Err(e) => {
-                    log::error!("config at {} is not valid JSON ({e}); keeping a backup", path.display());
-                    let _ = fs::rename(&path, path.with_extension("json.bak"));
-                    Config::default()
-                }
-            },
-            Err(_) => Config::default(),
+        Self::load_from(config_path())
+    }
+
+    fn load_from(path: PathBuf) -> Self {
+        let loaded = match fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+            Err(e) => Err(e.to_string()),
         };
-        Store { path, config: Mutex::new(config) }
+        let (config, load_error) = match loaded {
+            Ok(config) => (config, None),
+            Err(e) => {
+                let message = format!("Could not load {}: {e}. Restore the file and restart OpenGHub to save changes.", path.display());
+                log::error!("{message}");
+                (Config::default(), Some(message))
+            }
+        };
+        Store { path, config: Mutex::new(config), load_error }
+    }
+
+    pub fn ensure_loaded(&self) -> Result<(), Error> {
+        match &self.load_error {
+            Some(message) => Err(Error::other(message.clone())),
+            None => Ok(()),
+        }
     }
 
     pub fn get(&self) -> Config {
@@ -492,22 +503,20 @@ impl Store {
     }
 
     pub fn replace(&self, config: Config) -> Result<Config, Error> {
-        {
-            let mut guard = self.config.lock();
-            *guard = config;
-        }
-        self.persist()?;
-        Ok(self.get())
+        self.update(|current| {
+            *current = config;
+            current.clone()
+        })
     }
 
-    /// Mutates the config under the lock and writes it out.
     pub fn update<T>(&self, f: impl FnOnce(&mut Config) -> T) -> Result<T, Error> {
-        let out = {
-            let mut guard = self.config.lock();
-            f(&mut guard)
-        };
-        self.persist()?;
-        Ok(out)
+        self.ensure_loaded()?;
+        let mut current = self.config.lock();
+        let mut next = current.clone();
+        let result = f(&mut next);
+        self.persist(&next)?;
+        *current = next;
+        Ok(result)
     }
 
     pub fn device_profile(&self, device_id: &str) -> DeviceProfile {
@@ -521,9 +530,8 @@ impl Store {
     }
 
     /// Writes atomically — a truncated config on a crash would lose every profile.
-    fn persist(&self) -> Result<(), Error> {
-        let cfg = self.config.lock().clone();
-        let text = serde_json::to_string_pretty(&cfg)
+    fn persist(&self, cfg: &Config) -> Result<(), Error> {
+        let text = serde_json::to_string_pretty(cfg)
             .map_err(|e| Error::other(format!("could not serialise config: {e}")))?;
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)
@@ -552,6 +560,50 @@ fn config_path() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_save_preserves_memory_and_unreadable_config_is_protected() {
+        let dir = std::env::temp_dir().join(format!("openghub-save-test-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("config.json");
+        let store = Store::load_from(path.clone());
+        store.update(|cfg| cfg.active_profile = "original".into()).unwrap();
+        let tmp = path.with_extension("json.tmp");
+        fs::create_dir(&tmp).unwrap();
+        assert!(store.update(|cfg| cfg.active_profile = "changed".into()).is_err());
+        assert_eq!(store.get().active_profile, "original");
+        assert_eq!(Store::load_from(path.clone()).get().active_profile, "original");
+        fs::remove_dir(tmp).unwrap();
+
+        fs::write(&path, b"invalid JSON").unwrap();
+        let store = Store::load_from(path.clone());
+        assert!(store.replace(Config::default()).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"invalid JSON");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn concurrent_updates_preserve_all_profiles_on_disk() {
+        let dir = std::env::temp_dir().join(format!("openghub-concurrency-test-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("config.json");
+        let store = Store::load_from(path.clone());
+        std::thread::scope(|scope| {
+            for i in 0..8 {
+                let store = &store;
+                scope.spawn(move || {
+                    let mut profile = Profile::desktop_default();
+                    profile.id = format!("profile-{i}");
+                    store.update(|cfg| cfg.profiles.push(profile)).unwrap();
+                });
+            }
+        });
+        let saved = Store::load_from(path).get();
+        for i in 0..8 {
+            assert!(saved.profiles.iter().any(|p| p.id == format!("profile-{i}")));
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn a_game_profile_falls_back_to_the_default_until_it_has_its_own() {

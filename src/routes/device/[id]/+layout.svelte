@@ -61,7 +61,7 @@
             href="/device/{device.id}/{tab.id}"
             aria-current={tab.id === currentTab ? "page" : undefined}
           >
-            <span class="pill"><Icon name={tab.icon} size={22} strokeWidth={1.7} /></span>
+            <span class="tab-icon"><Icon name={tab.icon} size={22} strokeWidth={1.7} /></span>
             <span class="caption">{t(tab.label)}</span>
           </a>
         {/each}
@@ -71,7 +71,7 @@
           href="/device/{device.id}/settings"
           aria-current={currentTab === "settings" ? "page" : undefined}
         >
-          <span class="pill"><Icon name="gear" size={22} strokeWidth={1.7} /></span>
+          <span class="tab-icon"><Icon name="gear" size={22} strokeWidth={1.7} /></span>
           <span class="caption">{t(tabs.find((x) => x.id === "settings")?.label ?? "Settings")}</span>
         </a>
       </nav>
@@ -182,16 +182,18 @@
     align-items: center;
     gap: 4px;
     width: 76px;
+    border-inline-start: 3px solid transparent;
+    padding: 4px 3px 4px 0;
     color: var(--text-dim);
     transition: color 130ms var(--ease);
   }
 
-  .pill {
+  .tab-icon {
     display: grid;
     place-items: center;
     width: 46px;
     height: 34px;
-    border-radius: 17px;
+
     transition: background 130ms var(--ease), color 130ms var(--ease);
   }
 
@@ -208,26 +210,18 @@
     color: var(--text);
   }
 
-  .tab:hover .pill {
+  .tab:hover {
     background: var(--surface);
   }
 
   .tab.active {
-    color: var(--text);
-  }
-
-  .tab.active .pill {
-    background: var(--accent);
-    color: #fff;
+    color: var(--accent);
+    border-inline-start-color: currentColor;
   }
 
   .tab:focus-visible {
-    outline: none;
-  }
-
-  .tab:focus-visible .pill {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 
   .tab.gear {

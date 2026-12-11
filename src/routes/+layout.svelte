@@ -6,7 +6,7 @@
   import { configStore } from "$lib/stores/config.svelte";
   import { deviceStore } from "$lib/stores/devices.svelte";
   import { ui } from "$lib/stores/ui.svelte";
-  import { i18n } from "$lib/i18n.svelte";
+  import { i18n, t } from "$lib/i18n.svelte";
   import TitleBar from "$lib/components/TitleBar.svelte";
   import PermissionsSetup from "$lib/components/PermissionsSetup.svelte";
   import Toasts from "$lib/components/Toasts.svelte";
@@ -54,8 +54,8 @@
       const unConfig = await api.on<Config>(api.events.configChanged, (cfg) =>
         configStore.apply(cfg),
       );
-      const unApp = await api.on<string | null>(api.events.activeApplication, (id) => {
-        if (id) ui.toast("Game detected — profile switched.", "info", 3000);
+      const unApp = await api.on<string>(api.events.automaticProfileSwitch, (name) => {
+        ui.toast(t("Active profile: {name}", { name }), "info", 3000);
       });
       const unArt = await api.on(api.events.artworkChanged, () => {
         artwork.load();

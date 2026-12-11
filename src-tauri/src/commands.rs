@@ -941,6 +941,7 @@ fn emit_device_update(app: &AppHandle, manager: &DeviceManager, device_id: &str)
 
 #[tauri::command]
 pub async fn get_config(store: State<'_, Store>) -> Result<Config> {
+    store.ensure_loaded()?;
     Ok(store.get())
 }
 
