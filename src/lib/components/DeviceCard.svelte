@@ -91,7 +91,7 @@
     {/if}
   </header>
 
-  <div class="art">
+  <div class="art" class:keyboard={device.capabilities.aula}>
     <DeviceArt
       kind={device.kind}
       productIds={artworkIds(device)}
@@ -220,6 +220,17 @@
     min-height: 0;
     padding: 12px 6px;
     overflow: hidden;
+  }
+
+  /* Wide keyboard photos often sit on square transparent canvases. */
+  .keyboard :global(.photo) {
+    height: 165%;
+    top: -32.5%;
+    padding: 2%;
+  }
+
+  .art :global(.photo-wrap) {
+    background: radial-gradient(ellipse closest-side, #ffffff0d, transparent);
   }
 
   .err {

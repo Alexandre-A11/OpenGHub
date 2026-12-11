@@ -48,6 +48,75 @@ pub fn key(product_id: u16) -> String {
     format!("{product_id:04x}")
 }
 
+/// Manufacturer photos are downloaded only for known models. The G305's
+/// receiver id alone cannot identify a mouse.
+pub fn photo_source(device: &crate::state::DeviceSnapshot) -> Option<(u16, &'static str)> {
+    use crate::{aula, aula_rx, hidpp, jbl};
+
+    match (device.vendor_id, device.product_id) {
+        (hidpp::LOGITECH_VID, pid) if pid == 0x4074 || device.model_ids.contains(&0x4074) => Some((
+            0x4074,
+            "https://resource.logitechg.com/content/dam/gaming/en/products/g305/2025-update/g305-lightspeed-mouse-top-angle-black-gallery-1.png",
+        )),
+        (aula::VID, aula::PID_WIRED) | (aula_rx::VID, aula_rx::PID) => Some((
+            device.product_id,
+            "https://aulagear.com/cdn/shop/files/AULA_F75_01.png",
+        )),
+        (jbl::VID, 0x2088) => Some((
+            device.product_id,
+            "https://www.jbl.com.sg/dw/image/v2/AAUJ_PRD/on/demandware.static/-/Sites-masterCatalog_Harman/default/dw9189caa5/JBL_QUANTUM_910_Wireless_Product%20Image_Angle.png?sw=800&sfrm=png",
+        )),
+        _ => None,
+    }
+}
+
+/// Preserve imported renders and publish complete thumbnails atomically.
+pub fn fetch_device(device: &crate::state::DeviceSnapshot) -> Result<crate::depot::ImportedDevice, crate::hidpp::Error> {
+    use crate::hidpp::Error;
+    use std::io::{Read, Write};
+
+    let mut ids = device.model_ids.clone();
+    ids.push(device.product_id);
+    let Some((pid, url)) = photo_source(device) else {
+        return crate::depot::fetch_for_product_ids(&ids);
+    };
+    let files = scan();
+    let existing = ids.iter().any(|id| {
+        files.contains_key(&key(*id)) || files.contains_key(&format!("{id:04x}-thumb"))
+    });
+    if !existing {
+        let mut bytes = Vec::new();
+        const LIMIT: u64 = 6 * 1024 * 1024;
+        ureq::get(url)
+            .timeout(std::time::Duration::from_secs(20))
+            .call()
+            .map_err(|e| Error::other(format!("photo download failed: {e}")))?
+            .into_reader()
+            .take(LIMIT + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| Error::other(e.to_string()))?;
+        if bytes.len() as u64 > LIMIT || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Err(Error::other("invalid device photo"));
+        }
+        tauri::image::Image::from_bytes(&bytes).map_err(|e| Error::other(e.to_string()))?;
+        let dir = ensure_dir().map_err(|e| Error::other(e.to_string()))?;
+        let mut file = tempfile::NamedTempFile::new_in(&dir).map_err(|e| Error::other(e.to_string()))?;
+        file.write_all(&bytes).map_err(|e| Error::other(e.to_string()))?;
+        if let Err(e) = file.persist_noclobber(dir.join(format!("{pid:04x}-thumb.png"))) {
+            if e.error.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(Error::other(e.to_string()));
+            }
+        }
+    }
+    Ok(crate::depot::ImportedDevice {
+        model_id: key(pid),
+        display_name: device.name.clone(),
+        product_ids: vec![pid],
+        views: Vec::new(),
+        has_thumbnail: !existing || files.contains_key(&format!("{pid:04x}-thumb")),
+    })
+}
+
 /// True for `c08d`, `c08d-side`, `c08d-thumb`, `c08d-zone2`, `c08d.layout`.
 fn is_artwork_key(key: &str) -> bool {
     let product = key

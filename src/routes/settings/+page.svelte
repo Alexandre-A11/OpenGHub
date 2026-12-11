@@ -88,7 +88,7 @@
     }
   }
 
-  /** Downloads depots for every connected device that has no artwork yet. */
+  /** Fetch photos and depot artwork for connected devices. */
   async function fetchAll() {
     fetching = true;
     let done = 0;
@@ -103,7 +103,7 @@
         }
       }
       await artwork.load();
-      if (done) ui.toast(t("Fetched artwork for {n} device(s) from Logitech.", { n: done }), "success", 4000);
+      if (done) ui.toast(t("Artwork available for {n} device(s).", { n: done }), "success", 4000);
     } finally {
       fetching = false;
     }
@@ -273,14 +273,14 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="046d", TAG+="uaccess"`;
         <div><dt>{t("Devices known")}</dt><dd>{ghubCache.deviceDefinitions}</dd></div>
       </dl>
     {:else}
-      <p class="lede small">{t("No G HUB data imported yet — automatic fetching is unavailable until then.")}</p>
+      <p class="lede small">{t("Photos for the G305, AULA F75 and JBL Quantum 910 are available without importing G HUB data.")}</p>
     {/if}
     <div class="actions">
       <button class="ghost" onclick={importGhub} disabled={importing}>
         <Icon name="chip" size={14} />
         {t(importing ? "Importing…" : "Import from G HUB folder")}
       </button>
-      <button class="ghost" onclick={fetchAll} disabled={fetching || !ghubCache}>
+      <button class="ghost" onclick={fetchAll} disabled={fetching}>
         <Icon name="refresh" size={14} />
         {t(fetching ? "Fetching…" : "Fetch artwork for connected devices")}
       </button>
@@ -300,7 +300,7 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="046d", TAG+="uaccess"`;
     <Toggle
       checked={configStore.settings.autoFetchArtwork}
       label={t("Fetch artwork automatically")}
-      description={t("Download a device's depot from Logitech the first time it is seen, as G HUB does.")}
+      description={t("Download missing artwork from the device manufacturer when connected.")}
       onchange={(v) => save({ autoFetchArtwork: v })}
     />
   </section>

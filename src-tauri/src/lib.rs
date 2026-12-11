@@ -500,7 +500,7 @@ fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 pub const EVENT_ARTWORK_CHANGED: &str = "artwork-changed";
 
 /// Fetches renders for any connected device that has none — what G HUB does the
-/// first time it sees a device. Silent when no depository has been imported,
+/// first time it sees a device. Known photos work without an imported depot,
 /// and never retries a product id that already failed this session.
 pub fn spawn_artwork_fetch(app: tauri::AppHandle, devices: Vec<state::DeviceSnapshot>) {
     use std::collections::HashSet;
@@ -511,9 +511,7 @@ pub fn spawn_artwork_fetch(app: tauri::AppHandle, devices: Vec<state::DeviceSnap
         if !app.state::<Store>().get().settings.auto_fetch_artwork {
             return;
         }
-        if depot::load_cache().is_err() {
-            return; // nothing imported yet; the settings screen explains
-        }
+        let has_depot = depot::load_cache().is_ok();
         let have = artwork::scan();
         let tried = TRIED.get_or_init(|| Mutex::new(HashSet::new()));
         let mut fetched_any = false;
@@ -521,7 +519,12 @@ pub fn spawn_artwork_fetch(app: tauri::AppHandle, devices: Vec<state::DeviceSnap
         for device in devices.iter().filter(|d| d.online && !d.demo) {
             let mut ids = device.model_ids.clone();
             ids.push(device.product_id);
-            if ids.iter().any(|id| have.contains_key(&artwork::key(*id))) {
+            let photo = artwork::photo_source(device);
+            if !has_depot && photo.is_none() {
+                continue;
+            }
+            if ids.iter().any(|id| have.contains_key(&artwork::key(*id))
+                || (photo.is_some() && have.contains_key(&format!("{id:04x}-thumb")))) {
                 continue;
             }
             {
@@ -531,7 +534,7 @@ pub fn spawn_artwork_fetch(app: tauri::AppHandle, devices: Vec<state::DeviceSnap
                 }
                 t.extend(ids.iter().copied());
             }
-            match depot::fetch_for_product_ids(&ids) {
+            match artwork::fetch_device(device) {
                 Ok(d) => {
                     log::info!("fetched artwork for {}", d.display_name);
                     fetched_any = true;
