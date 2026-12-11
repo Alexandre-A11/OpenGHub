@@ -74,7 +74,7 @@ const devices: Device[] = [
   makeDevice("demo-g923", "G923 Racing Wheel", "wheel", 0xc267, { wheel: true }),
   brandDevice("demo-aula", "AULA F75", "keyboard", 0x258a, 0x010c, "wired", { aula: true }),
   brandDevice("demo-aula-rx", "AULA F75 (2.4 GHz)", "keyboard", 0x3554, 0xfa09, "receiver", { aula: true, aulaReceiver: true }, 80),
-  brandDevice("demo-jbl", "JBL Quantum 910", "headset", 0x0ecb, 0x2088, "receiver", { jbl: true }),
+  brandDevice("demo-jbl", "JBL Quantum 910", "headset", 0x0ecb, 0x2088, "wireless", { jbl: true }, jblStatus.battery ?? undefined),
 ];
 
 /** AULA and JBL gear: driven by their own protocols, not HID++. */
