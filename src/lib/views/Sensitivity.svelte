@@ -26,6 +26,27 @@
   let activeStage = $state(0);
   let shiftStage = $state<number | null>(null);
   let busy = $state(false);
+  let checked = $state<{ value: number; time: string } | null>(null);
+  let readFailed = $state(false);
+
+  function recordReading(value: number) {
+    readFailed = false;
+    checked = { value, time: new Date().toLocaleTimeString() };
+  }
+
+  async function checkDpi() {
+    if (!dpi || busy) return;
+    busy = true;
+    try {
+      const value = await api.readDeviceDpi(device.id);
+      if (dpi) dpi.current = value;
+      recordReading(value);
+    } catch {
+      readFailed = true;
+    } finally {
+      busy = false;
+    }
+  }
 
   /** Which device the editor below has been seeded for. */
   let seededFor = $state<string | null>(null);
@@ -41,6 +62,8 @@
     const key = `${configStore.activeProfileId}:${id}`;
     if (seededFor === key) return;
     seededFor = key;
+    checked = null;
+    readFailed = false;
 
     untrack(() => {
       const saved = configStore.deviceProfile(id);
@@ -60,7 +83,11 @@
   /** Four stages spread around the current value, the way G HUB seeds a new profile. */
   function defaultStages(current: number, min: number, max: number): number[] {
     const candidates = [current / 2, current, current * 2, current * 3]
-      .map((v) => Math.round(Math.min(max, Math.max(min, v)) / 50) * 50)
+      .map((v) => {
+        if (allowed.length) return allowed.reduce((a, b) => Math.abs(a - v) <= Math.abs(b - v) ? a : b);
+        const step = dpi?.step || 1;
+        return Math.min(max, Math.max(min, min + Math.round((v - min) / step) * step));
+      })
       .filter((v, i, a) => a.indexOf(v) === i);
     return candidates.sort((a, b) => a - b);
   }
@@ -76,10 +103,14 @@
   }
 
   function onStagesChange(next: number[], active: number, shift: number | null) {
+    const previous = stages[activeStage];
     stages = next;
     activeStage = active;
     shiftStage = shift;
-    persist();
+    // Moving an inactive marker may reorder the ladder. Only the selected
+    // speed belongs on the sensor. On-board devices store the whole ladder.
+    if (device.onboardMode || previous !== next[active]) applyDpi(next[active]);
+    else persist();
   }
 
   /** G HUB's "click this ◆": marks the current speed as the DPI-shift speed. */
@@ -104,13 +135,15 @@
     if (!device.capabilities.dpi) return;
     busy = true;
     try {
+      if (device.onboardMode) await persist();
       const state = await deviceStore.setDpi(device.id, value);
-      // The sensor may snap to a nearby value; reflect what it actually took.
+      recordReading(state.current);
       if (state.current !== value) {
-        stages = stages.map((s, i) => (i === activeStage ? state.current : s));
+        ui.toast(t("The mouse reported {actual} DPI instead of {expected} DPI.", { actual: state.current, expected: value }), "error");
       }
-      await persist();
+      if (!device.onboardMode) await persist();
     } catch (e) {
+      checked = null;
       ui.toast(t("Could not set DPI: {error}", { error: t(api.errorMessage(e)) }), "error");
       await deviceStore.refreshDevice(device.id).catch(() => {});
     } finally {
@@ -151,10 +184,10 @@
               class="speed"
               class:current={i === activeStage}
               class:shift={i === shiftStage}
+              disabled={busy}
               onclick={() => {
-                if (i === activeStage) return;
+                if (i === activeStage && value === dpi?.current) return;
                 activeStage = i;
-                persist();
                 applyDpi(value);
               }}
             >
@@ -207,11 +240,26 @@
     {#if dpi}
       <div class="stage-inner">
         <h2>{t("DPI speeds")}</h2>
+        <div class="sensor-row">
+          <div aria-live="polite">
+            <span>{device.demo ? t("Simulated sensor") : t("Last reading")}{checked?.value === dpi.current ? " · " + checked.time : ""}</span>
+            <strong>{dpi.current} DPI</strong>
+          </div>
+          <button onclick={checkDpi} disabled={busy}>
+            <Icon name="refresh" size={14} />
+            {t("Check DPI")}
+          </button>
+        </div>
+        {#if readFailed}
+          <p class="mismatch" role="alert">{t("Could not read the sensor. Wake the mouse and try again.")}</p>
+        {:else if !busy && stages[activeStage] && stages[activeStage] !== dpi.current}
+          <p class="mismatch">{t("Profile target")} · {stages[activeStage]} DPI</p>
+        {/if}
         <div class="legend">
           <span class="diamond"></span>
           <span>{t("DPI shift speed")}</span>
         </div>
-        <p class="stage-copy">{t("Click on the DPI speed number to change it manually.")}</p>
+        <p class="stage-copy">{t("Click to select · double-click to type a value")}</p>
 
         <DpiSlider
           {stages}
@@ -223,7 +271,6 @@
           {allowed}
           disabled={busy}
           onchange={onStagesChange}
-          oncommit={(value) => applyDpi(value)}
         />
 
         <div class="notes">
@@ -380,11 +427,41 @@
     text-transform: uppercase;
   }
 
+  .sensor-row {
+    margin-top: 16px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .sensor-row strong {
+    display: block;
+    color: var(--accent);
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sensor-row button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    color: var(--text);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+  }
+
+  .sensor-row button:hover { background: var(--surface); }
+  .sensor-row button:disabled { opacity: 0.5; }
+  .mismatch { color: var(--warning); margin-top: 8px; font-size: 13px; }
+
   .legend {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-top: 34px;
+    margin-top: 16px;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.06em;

@@ -96,6 +96,7 @@ export async function on<T>(event: string, handler: (payload: T) => void): Promi
 export const events = {
   devicesChanged: "devices-changed",
   batteryUpdate: "battery-update",
+  batteryAlert: "battery-alert",
   deviceUpdated: "device-updated",
   activeApplication: "active-application",
   automaticProfileSwitch: "automatic-profile-switch",
@@ -126,6 +127,7 @@ export const getDeviceState = (deviceId: string) =>
 export const getDeviceFeatures = (deviceId: string) =>
   call<FeatureInfo[]>("get_device_features", { deviceId });
 
+export const readDeviceDpi = (deviceId: string) => call<number>("read_device_dpi", { deviceId });
 export const setDeviceDpi = (deviceId: string, dpi: number) =>
   call<DpiState>("set_device_dpi", { deviceId, dpi });
 

@@ -296,6 +296,10 @@ pub struct Settings {
     pub start_minimised: bool,
     #[serde(default = "default_true")]
     pub show_battery_notifications: bool,
+    #[serde(default = "default_battery_warning")]
+    pub battery_warning: u8,
+    #[serde(default = "default_battery_critical")]
+    pub battery_critical: u8,
     #[serde(default = "default_poll_secs")]
     pub battery_poll_seconds: u64,
     #[serde(default)]
@@ -407,6 +411,14 @@ fn default_profile_id() -> String {
 fn default_true() -> bool {
     true
 }
+fn default_battery_warning() -> u8 {
+    20
+}
+
+fn default_battery_critical() -> u8 {
+    10
+}
+
 fn default_poll_secs() -> u64 {
     60
 }
@@ -416,6 +428,8 @@ impl Default for Settings {
         Settings {
             start_minimised: false,
             show_battery_notifications: true,
+            battery_warning: default_battery_warning(),
+            battery_critical: default_battery_critical(),
             battery_poll_seconds: default_poll_secs(),
             illumination_follows_profile: false,
             auto_switch_profiles: true,
@@ -496,6 +510,14 @@ impl Store {
             Some(message) => Err(Error::other(message.clone())),
             None => Ok(()),
         }
+    }
+
+    pub fn battery_thresholds(&self) -> Option<(u8, u8)> {
+        let cfg = self.config.lock();
+        let settings = &cfg.settings;
+        let low = settings.battery_warning.clamp(10, 50);
+        let critical = settings.battery_critical.clamp(5, low - 5);
+        settings.show_battery_notifications.then_some((low, critical))
     }
 
     pub fn get(&self) -> Config {
@@ -779,5 +801,7 @@ mod tests {
         let cfg: Config = serde_json::from_str(json).unwrap();
         assert_eq!(cfg.settings.battery_poll_seconds, 60);
         assert!(cfg.settings.show_battery_notifications);
+        assert_eq!(cfg.settings.battery_warning, 20);
+        assert_eq!(cfg.settings.battery_critical, 10);
     }
 }

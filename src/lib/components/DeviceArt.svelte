@@ -533,6 +533,14 @@
     z-index: 25;
   }
 
+  /* F75 variants use a square transparent canvas. The tallest keyboard
+     occupies 43% of it. Fit by width while keeping every key visible. */
+  .art.aula-photo .photo {
+    inset: -48% 0;
+    height: 196%;
+    padding: 0;
+  }
+
   /* Callers that size the box to the image exactly opt out of the padding. */
   .art.tight .photo {
     padding: 0;

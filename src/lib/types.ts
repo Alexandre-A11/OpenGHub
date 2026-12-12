@@ -26,6 +26,8 @@ export type ChargeStatus =
 export interface BatteryState {
   percentage: number;
   approximate: boolean;
+  chargeLevel?: 1 | 2 | 3 | 4 | null;
+  levelCount?: number | null;
   status: ChargeStatus;
   voltageMv: number | null;
 }
@@ -559,6 +561,8 @@ export interface ScriptStatus {
 export interface Settings {
   startMinimised: boolean;
   showBatteryNotifications: boolean;
+  batteryWarning: number;
+  batteryCritical: number;
   batteryPollSeconds: number;
   illuminationFollowsProfile: boolean;
   autoSwitchProfiles: boolean;

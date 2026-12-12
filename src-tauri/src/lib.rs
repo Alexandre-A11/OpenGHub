@@ -3,6 +3,7 @@
 pub mod animation;
 pub mod apps;
 pub mod artwork;
+mod battery_alerts;
 pub mod aula;
 pub mod aula_fx;
 pub mod aula_keymap;
@@ -137,6 +138,7 @@ pub fn run() {
             commands::update_firmware,
             commands::get_device_state,
             commands::get_device_features,
+            commands::read_device_dpi,
             commands::set_device_dpi,
             commands::aula_get_lighting,
             commands::aula_set_lighting,
@@ -475,7 +477,7 @@ fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 b.status,
                 hidpp::features::ChargeStatus::Charging | hidpp::features::ChargeStatus::SlowCharging | hidpp::features::ChargeStatus::ChargingFull
             );
-            line = format!("{line}     {}{}%", if charging { "⚡ " } else { "" }, b.percentage);
+            line = format!("{line}     {}{}", if charging { "⚡ " } else { "" }, i18n::battery_value(b));
         }
         menu.append(&IconMenuItem::with_id(app, format!("status:{}", snap.id), &line, false, conn_icon, None::<&str>)?)?;
         for sub in device_shortcuts(app, &snap)? {
@@ -1074,6 +1076,7 @@ pub fn apply_brand_profiles(app: &tauri::AppHandle, only: Option<&[String]>) {
 fn spawn_device_watcher(app: tauri::AppHandle) {
     const INTERVAL: Duration = Duration::from_secs(4);
     tauri::async_runtime::spawn(async move {
+        let mut alerts = battery_alerts::Alerts::default();
         loop {
             tokio::time::sleep(INTERVAL).await;
             let app_for_scan = app.clone();
@@ -1092,14 +1095,16 @@ fn spawn_device_watcher(app: tauri::AppHandle) {
                 // Headsets keep their dongle plugged in, so a scan does not
                 // notice one being switched on or off; reading them does.
                 let jbl = manager.poll_jbl();
-                let changed = jbl.changed || manager.poll_aula_rx() || changed;
+                let aula_changed = manager.poll_aula_rx();
+                let changed = jbl.changed || aula_changed || changed;
                 if !jbl.switched_on.is_empty() {
                     apply_brand_profiles(&app_for_scan, Some(&jbl.switched_on));
                 }
-                (changed, appeared, woke)
+                (changed, appeared, woke, manager.wireless_batteries())
             })
             .await;
-            let Ok((changed, appeared, woke)) = outcome else { continue };
+            let Ok((changed, appeared, woke, batteries)) = outcome else { continue };
+            alerts.check(&app, app.state::<Store>().battery_thresholds(), batteries);
 
             if changed {
                 for id in &appeared {

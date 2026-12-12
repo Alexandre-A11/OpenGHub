@@ -4,7 +4,7 @@
   import * as api from "$lib/api";
   import Icon from "$lib/components/Icon.svelte";
   import Segmented from "$lib/components/Segmented.svelte";
-  import { batteryLabel, connectionLabel } from "$lib/device-ui";
+  import { chargeBands, batteryLabel, batteryValue, connectionLabel } from "$lib/device-ui";
   import { configStore } from "$lib/stores/config.svelte";
   import { deviceStore } from "$lib/stores/devices.svelte";
   import { ui } from "$lib/stores/ui.svelte";
@@ -247,41 +247,54 @@
     </dl>
   </section>
 
+  {#if device.capabilities.battery || device.battery}
   <section class="card panel">
     <h2 class="section-title">{t("Power")}</h2>
     {#if device.battery}
       <div class="battery">
-        <div class="gauge">
-          <div
-            class="level"
-            class:low={device.battery.percentage <= 20}
-            style="width: {device.battery.percentage}%"
-          ></div>
-        </div>
+        {#if device.battery.chargeLevel}
+          <div class="bands">
+            {#each chargeBands as label, i}
+              <span class:active={device.battery.chargeLevel === i + 1}>{t(label)}</span>
+            {/each}
+          </div>
+        {:else}
+          <div class="gauge">
+            <div
+              class="level"
+              class:low={device.battery.status === "discharging" && device.battery.percentage <= configStore.settings.batteryWarning}
+              style="width: {device.battery.percentage}%"
+            ></div>
+          </div>
+        {/if}
         <div class="battery-meta">
-          <strong>{device.battery.percentage}%</strong>
-          <span>{t(batteryLabel(device.battery))}</span>
+          <strong>{batteryValue(device.battery)}</strong>
+          <span>{batteryLabel(device.battery)}</span>
           {#if device.battery.voltageMv}
-            <span>{(device.battery.voltageMv / 1000).toFixed(2)} V</span>
-          {/if}
-          {#if device.battery.approximate}
+            <span>{device.battery.voltageMv} mV</span>
+          {:else if device.battery.levelCount && !device.battery.chargeLevel}
+            <span class="approx">{t("This device reports {count} charge levels. The percentage is an estimate.", { count: device.battery.levelCount })}</span>
+          {:else if device.battery.approximate && !device.battery.chargeLevel}
             <span class="approx">{t("Estimated from coarse levels")}</span>
           {/if}
         </div>
       </div>
     {:else}
-      <p class="none">{t("This device has no battery.")}</p>
+      <p class="none">{t("Waiting for a battery reading")}</p>
     {/if}
   </section>
+  {/if}
 
+  {#if device.reportRate}
   <section class="card panel">
     <h2 class="section-title">{t("Report rate")}</h2>
-    {#if device.reportRate && rateOptions.length}
+    {#if rateOptions.length}
       <Segmented value={device.reportRate.currentHz} options={rateOptions} onselect={setRate} />
     {:else}
-      <p class="none">{t("Fixed report rate.")}</p>
+      <p class="none">{device.reportRate.currentHz} Hz · {t("Fixed report rate.")}</p>
     {/if}
   </section>
+  {/if}
 
   <section class="card panel">
     <h2 class="section-title">{t("Capabilities")}</h2>
@@ -889,6 +902,29 @@
     flex-direction: column;
     gap: 10px;
   }
+
+  .bands {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    font-size: 12px;
+    text-align: center;
+    color: var(--text-dim);
+  }
+
+  .bands span {
+    border-top: 5px solid var(--surface-3);
+    padding-top: 6px;
+  }
+
+  .bands .active {
+    color: var(--success);
+    border-color: currentColor;
+    font-weight: 700;
+  }
+
+  .bands .active:first-child { color: var(--danger); }
+  .bands .active:nth-child(2) { color: var(--warning); }
 
   .gauge {
     height: 8px;

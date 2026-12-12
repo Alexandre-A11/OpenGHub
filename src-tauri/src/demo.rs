@@ -10,7 +10,7 @@ use crate::hidpp::registry::DeviceKind;
 use crate::state::{Capabilities, Connection, DeviceSnapshot};
 
 fn battery(pct: u8, status: ChargeStatus) -> Option<BatteryState> {
-    Some(BatteryState { percentage: pct, approximate: false, status, voltage_mv: None })
+    Some(BatteryState { percentage: pct, approximate: false, status, charge_level: None, level_count: None, voltage_mv: None })
 }
 
 /// A range-type sensor, like most modern Logitech mice: bounds plus a step,
