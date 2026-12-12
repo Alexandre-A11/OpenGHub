@@ -49,6 +49,19 @@ pub fn set_language(language: &str) -> bool {
     changed
 }
 
+/// Same four charge bands as the dashboard.
+pub fn battery_value(battery: &crate::hidpp::features::BatteryState) -> String {
+    match battery.charge_level {
+        Some(1) => tr("Critical charge"),
+        Some(2) => tr("Low charge"),
+        Some(3) => tr("Normal charge"),
+        Some(4) => tr("High charge"),
+        _ if battery.approximate && battery.percentage == 0 && battery.voltage_mv.is_none() => tr("Unknown"),
+        _ if battery.approximate => format!("≈{}%", battery.percentage),
+        _ => format!("{}%", battery.percentage),
+    }
+}
+
 /// `text` in the interface language.
 pub fn tr(text: &str) -> String {
     if language() == "pt-BR" {

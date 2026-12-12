@@ -15,7 +15,7 @@
   import Slider from "$lib/components/Slider.svelte";
   import KeyboardMap from "$lib/components/KeyboardMap.svelte";
   import { G915_IDS, G915_KEYS, G915_SIZE, type Key } from "$lib/keyboards/g915";
-  import { artworkIds, batteryIcon, batteryLabel } from "$lib/device-ui";
+  import { artworkIds, batteryIcon, batteryLabel, batteryValue } from "$lib/device-ui";
   import { artwork } from "$lib/stores/artwork.svelte";
   import { configStore } from "$lib/stores/config.svelte";
   import { deviceStore } from "$lib/stores/devices.svelte";
@@ -808,10 +808,10 @@
       <div class="battery">
         <span class="battery-label">{t("Battery level")}</span>
         <span class="battery-value">
-          {device.battery.percentage}%
+          {batteryValue(device.battery)}
           <Icon name={batteryIcon(device.battery)} size={16} />
         </span>
-        <span class="battery-label">{t(batteryLabel(device.battery))}</span>
+        <span class="battery-label">{batteryLabel(device.battery)}</span>
       </div>
     {/if}
   {/snippet}

@@ -6,7 +6,7 @@
   import Lighting from "$lib/views/Lighting.svelte";
   import AulaLighting from "$lib/views/AulaLighting.svelte";
   import AulaAssignments from "$lib/views/AulaAssignments.svelte";
-  import AulaReceiver from "$lib/views/AulaReceiver.svelte";
+  import AulaSettings from "$lib/views/AulaSettings.svelte";
   import GameMode from "$lib/views/GameMode.svelte";
   import Sensitivity from "$lib/views/Sensitivity.svelte";
   import SteeringWheel from "$lib/views/SteeringWheel.svelte";
@@ -19,8 +19,8 @@
 
 {#if device}
   {#key `${device.id}:${tab}`}
-    {#if device.capabilities.aulaReceiver && tab === "settings"}
-      <AulaReceiver {device} />
+    {#if device.capabilities.aula && tab === "settings"}
+      <AulaSettings {device} />
     {:else if device.capabilities.jbl}
       <JblHeadset {device} section={tab === "lighting" || tab === "equalizer" || tab === "settings" ? tab : "headset"} />
     {:else if tab === "assignments" && device.capabilities.aula}

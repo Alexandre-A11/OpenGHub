@@ -419,6 +419,15 @@ impl DeviceManager {
         inner.with_handle(id, f)
     }
 
+    /// Cached readings only. Checking for alerts must not wake a sleeping device.
+    pub fn wireless_batteries(&self) -> Vec<(String, String, BatteryState)> {
+        let inner = self.inner.lock();
+        inner.snapshots.values()
+            .filter(|s| s.online && !s.demo && s.connection != Connection::Wired)
+            .filter_map(|s| Some((s.id.clone(), s.name.clone(), s.battery.clone()?)))
+            .collect()
+    }
+
     /// Reads battery for every device that reports one. Used by the background poller.
     pub fn poll_batteries(&self) -> Vec<(String, BatteryState)> {
         let mut inner = self.inner.lock();
@@ -587,11 +596,10 @@ impl DeviceManager {
             onboard::write_dpi_table(h, sector, stages, default, shift, rate_hz, info)
         })?;
         inner.with_handle(id, reload_onboard_profile)?;
-        // Refresh what the card shows.
-        if let Ok(state) = inner.with_handle(id, |h| features::read_dpi(h, 0)) {
-            if let Some(snap) = inner.snapshots.get_mut(id) {
-                snap.dpi = Some(state);
-            }
+        // Never return a cached DPI as confirmation of an on-board write.
+        let state = inner.with_handle(id, |h| features::read_dpi(h, 0))?;
+        if let Some(snap) = inner.snapshots.get_mut(id) {
+            snap.dpi = Some(state);
         }
         Ok(())
     }
@@ -2166,6 +2174,8 @@ fn apply_jbl_status(snapshot: &mut DeviceSnapshot, status: jbl::Status) {
         percentage,
         approximate: false,
         status: features::ChargeStatus::Discharging,
+        charge_level: None,
+        level_count: None,
         voltage_mv: None,
     });
     if snapshot.serial.is_none() {
@@ -2315,6 +2325,8 @@ fn rx_battery(b: crate::aula_rx::Battery) -> BatteryState {
         percentage: b.level,
         approximate: false,
         status: if b.charging { features::ChargeStatus::Charging } else { features::ChargeStatus::Discharging },
+        charge_level: None,
+        level_count: None,
         voltage_mv: None,
     }
 }

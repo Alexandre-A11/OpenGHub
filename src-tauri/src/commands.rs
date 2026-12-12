@@ -275,6 +275,18 @@ fn feature_name(id: u16) -> &'static str {
     }
 }
 
+/// A manual check must fail visibly if the sleeping sensor cannot be read.
+#[tauri::command]
+pub async fn read_device_dpi(
+    app: AppHandle,
+    manager: State<'_, DeviceManager>,
+    device_id: String,
+) -> Result<u16> {
+    let current = manager.read_current_dpi(&device_id)?;
+    emit_device_update(&app, &manager, &device_id);
+    Ok(current)
+}
+
 /// Sets the sensor DPI. The value is clamped and snapped to what the sensor
 /// accepts, and the *applied* value is returned so the slider can correct itself.
 #[tauri::command]

@@ -57,6 +57,9 @@
       const unApp = await api.on<string>(api.events.automaticProfileSwitch, (name) => {
         ui.toast(t("Active profile: {name}", { name }), "info", 3000);
       });
+      const unBattery = await api.on<string>(api.events.batteryAlert, (message) => {
+        ui.toast(message, "error", 10000);
+      });
       const unArt = await api.on(api.events.artworkChanged, () => {
         artwork.load();
         ui.toast("Device artwork downloaded.", "success", 3000);
@@ -68,6 +71,7 @@
         prev?.();
         unConfig();
         unApp();
+        unBattery();
         unArt();
         unNav();
       };

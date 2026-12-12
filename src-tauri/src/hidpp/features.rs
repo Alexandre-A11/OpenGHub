@@ -379,6 +379,10 @@ pub struct BatteryState {
     /// percentage above is an approximation.
     pub approximate: bool,
     pub status: ChargeStatus,
+    /// Four-band gauge, from 1 (critical) to 4 (high). Absent for percentages.
+    pub charge_level: Option<u8>,
+    /// Number of discrete levels reported by a legacy HID++ gauge.
+    pub level_count: Option<u8>,
     pub voltage_mv: Option<u16>,
 }
 
@@ -460,7 +464,7 @@ pub fn read_battery(h: &mut Handle) -> Result<BatteryState> {
 fn read_unified_battery(h: &mut Handle) -> Result<BatteryState> {
     let idx = h.feature_index(battery::ID_UNIFIED)?;
     let caps = h.call(idx, battery::FN_UNIFIED_GET_CAPABILITIES, &[], ReportKind::Short)?;
-    // capability flags bit 1 = state-of-charge supported, bit 0 = coarse levels.
+    // capability flags bit 1 = state-of-charge supported, bit 0 = rechargeable.
     let has_soc = caps.param(1) & 0x02 != 0;
     let status = h.call(idx, battery::FN_UNIFIED_GET_STATUS, &[], ReportKind::Short)?;
 
@@ -486,8 +490,20 @@ fn read_unified_battery(h: &mut Handle) -> Result<BatteryState> {
             5 | 6 => ChargeStatus::Error,
             _ => ChargeStatus::Unknown,
         },
+        charge_level: (approximate && percentage > 0).then(|| charge_band(percentage)),
+        level_count: approximate.then_some(4),
         voltage_mv: None,
     })
+}
+
+/// Same boundaries as Linux hidpp_map_battery_level for feature 0x1000.
+fn charge_band(level: u8) -> u8 {
+    match level {
+        0..=10 => 1,
+        11..=29 => 2,
+        30..=80 => 3,
+        _ => 4,
+    }
 }
 
 /// `0x1004` reports coarse levels as a bitmask. Bit 0 is the *lowest* bucket:
@@ -526,6 +542,8 @@ fn read_battery_level_status(h: &mut Handle) -> Result<BatteryState> {
             5..=7 => ChargeStatus::Error,
             _ => ChargeStatus::Unknown,
         },
+        charge_level: (levels == 4).then(|| charge_band(level)),
+        level_count: approximate.then_some(levels),
         voltage_mv: None,
     })
 }
@@ -539,6 +557,8 @@ fn read_battery_voltage(h: &mut Handle) -> Result<BatteryState> {
         percentage: voltage_to_percent(mv),
         approximate: true,
         status: if flags & 0x80 != 0 { ChargeStatus::Charging } else { ChargeStatus::Discharging },
+        charge_level: None,
+        level_count: None,
         voltage_mv: Some(mv),
     })
 }

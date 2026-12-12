@@ -15,6 +15,7 @@
 
   let { children } = $props();
 
+  const fromSettings = $derived(page.url.searchParams.get("from"));
   const deviceId = $derived(page.params.id!);
   const device = $derived(deviceStore.get(deviceId));
   const currentTab = $derived(page.params.tab ?? (device ? defaultTab(device) : "settings"));
@@ -32,7 +33,8 @@
 {:else}
   <div class="device-page">
     <header class="head">
-      <button class="back" onclick={() => goto("/")} aria-label={t("Back to devices")}>
+      <button class="back" onclick={() => goto(fromSettings ? "/settings?section=" + encodeURIComponent(fromSettings) : "/")}
+        aria-label={fromSettings ? t("Back to settings") : t("Back to devices")}>
         <Icon name="arrowLeft" size={22} strokeWidth={1.8} />
       </button>
       <h1>{device.name}</h1>
@@ -162,7 +164,7 @@
   .body {
     flex: 1;
     display: grid;
-    grid-template-columns: 84px minmax(0, 1fr);
+    grid-template-columns: 98px minmax(0, 1fr);
     min-height: 0;
     padding-top: 12px;
   }
@@ -181,7 +183,7 @@
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    width: 76px;
+    width: 96px;
     border-inline-start: 3px solid transparent;
     padding: 4px 3px 4px 0;
     color: var(--text-dim);

@@ -8,7 +8,7 @@
   import { configStore } from "$lib/stores/config.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import type { Device } from "$lib/types";
-  import { artworkIds, batteryIcon, connectionIcon, connectionLabel, defaultTab, tabsFor } from "$lib/device-ui";
+  import { artworkIds, batteryIcon, batteryLabel, batteryValue, connectionIcon, connectionLabel, defaultTab, tabsFor } from "$lib/device-ui";
   import DeviceArt, { type ZoneGlow } from "./DeviceArt.svelte";
   import Icon from "./Icon.svelte";
 
@@ -38,6 +38,7 @@
   );
   const actionLabel = $derived(device.capabilities.onboardMemory
     ? t("Toggle on-board memory mode") : t("Device settings"));
+  const discharging = $derived(device.connection !== "wired" && device.battery?.status === "discharging");
   const settingsHref = $derived(`/device/${device.id}/settings`);
   let switching = $state(false);
 
@@ -74,9 +75,14 @@
         <Icon name={connectionIcon(device.connection)} size={16} strokeWidth={1.5} />
         <span>{connection}</span>
         {#if device.battery}
-          <span class="battery" class:low={device.battery.percentage <= 20}>
+          <span
+            class="battery"
+            title={batteryLabel(device.battery)}
+            class:low={discharging && (device.battery.chargeLevel ? device.battery.chargeLevel === 2 : device.battery.percentage <= configStore.settings.batteryWarning)}
+            class:critical={discharging && (device.battery.chargeLevel ? device.battery.chargeLevel === 1 : device.battery.percentage <= configStore.settings.batteryCritical)}
+          >
             <Icon name={batteryIcon(device.battery)} size={16} strokeWidth={1.5} />
-            {device.battery.percentage}%
+            {batteryValue(device.battery)}
           </span>
         {/if}
       {/if}
@@ -92,8 +98,9 @@
     {/if}
   </header>
 
-  <div class="art" class:keyboard={device.capabilities.aula}>
+  <div class="art" class:keyboard={device.kind === "keyboard"}>
     <DeviceArt
+      class={device.capabilities.aula ? "aula-photo" : ""}
       thumbnail={device.capabilities.aula ? artwork.aulaPhoto : undefined}
       kind={device.kind}
       productIds={artworkIds(device)}
@@ -216,6 +223,10 @@
     color: var(--warning);
   }
 
+  .battery.critical {
+    color: var(--danger);
+  }
+
   .art {
     pointer-events: none;
     flex: 1;
@@ -224,11 +235,13 @@
     overflow: hidden;
   }
 
-  /* Wide keyboard photos often sit on square transparent canvases. */
+  .card:not(.compact) .keyboard {
+    margin-inline: -16px;
+    padding: 0;
+  }
+
   .keyboard :global(.photo) {
-    height: 165%;
-    top: -32.5%;
-    padding: 2%;
+    padding: 0;
   }
 
   .art :global(.photo-wrap) {
@@ -340,6 +353,10 @@
     min-height: 0;
     height: 96px;
     padding: 0;
+  }
+
+  .compact .keyboard {
+    flex-basis: 158px;
   }
 
   .compact .battery {

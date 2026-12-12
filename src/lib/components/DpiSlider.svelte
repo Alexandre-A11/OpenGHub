@@ -22,8 +22,6 @@
     disabled?: boolean;
     /** Stage list changed (value edited, added or removed). */
     onchange: (stages: number[], activeStage: number, shiftStage: number | null) => void;
-    /** A marker was released or a value typed — write it to the device. */
-    oncommit: (value: number, index: number) => void;
   }
 
   let {
@@ -37,7 +35,6 @@
     maxStages = 5,
     disabled = false,
     onchange,
-    oncommit,
   }: Props = $props();
 
   /** Above this the scale is compressed, as on G HUB's slider. */
@@ -74,7 +71,7 @@
     if (allowed.length) {
       return allowed.reduce((best, v) => (Math.abs(v - raw) < Math.abs(best - raw) ? v : best), allowed[0]);
     }
-    const v = Math.round(raw / step) * step;
+    const v = min + Math.round((raw - min) / step) * step;
     return Math.min(max, Math.max(min, v));
   }
 
@@ -149,8 +146,7 @@
     const newActive = order.findIndex((o) => o.i === activeStage);
     const newShift = shiftStage === null ? null : order.findIndex((o) => o.i === shiftStage);
     const changed = sorted.some((v, i) => v !== stages[i]) || newActive !== activeStage;
-    onchange(sorted, newActive, newShift);
-    if (changed || index === activeStage) oncommit(value, order.findIndex((o) => o.i === index));
+    if (changed) onchange(sorted, newActive, newShift);
   }
 
   function remove(index: number) {
@@ -164,7 +160,6 @@
       else if (index < newShift) newShift -= 1;
     }
     onchange(next, newActive, newShift);
-    if (index === activeStage) oncommit(next[newActive], newActive);
   }
 
   function addAt(event: MouseEvent) {
@@ -182,7 +177,6 @@
   function select(index: number) {
     if (disabled || index === activeStage) return;
     onchange(stages, index, shiftStage);
-    oncommit(stages[index], index);
   }
 
   function beginEdit(index: number) {

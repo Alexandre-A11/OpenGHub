@@ -36,7 +36,9 @@ Other Logitech HID++ 2.0 devices should work for the features they expose: the a
 
 ## Highlights
 
-- **One window for all of it.** Each device opens on its own page with a rail of sections (sensitivity, assignments, lighting, equalizer, settings), the same layout whatever the brand.
+- **Device settings.** Open a device from the dashboard or the *Devices* list in *Settings*. Each device shows its own controls. For example, choose the F75 photo from the keyboard's gear menu.
+- **Battery alerts.** Set warning and critical thresholds under *Settings → Battery*. The G305 reports four charge levels, shown as Critical, Low, Normal and High. Devices that report a percentage keep their numeric display.
+- **Check DPI.** Open *Sensitivity → Check DPI* to read the mouse sensor directly. If the reading differs from the selected profile, the page shows both values. Editing an inactive speed keeps the selected speed active.
 - **Per-game profiles.** Lighting, DPI, assignments and the headset's equalizer switch with the game that is running, falling back to Desktop.
 - **Tray shortcuts.** DPI, the keyboard's effect, noise control and the equalizer from the tray menu, without opening the window.
 - **Safe writes.** Device memory is read and validated before anything is written, and every change is read back, so the page shows what the device took.
@@ -81,7 +83,7 @@ Optional, for the LIGHTSYNC software effects: `gstreamer1.0-tools` + `gstreamer1
 
 ## Launch at startup on Hyprland, Sway and other compositors
 
-*Settings → Launch at startup* writes `~/.config/autostart/openghub.desktop`, which GNOME, KDE, XFCE and other full desktops start with the session. Hyprland (without UWSM), Sway and most bare compositors ignore that folder. Start the app from the compositor's own config instead, for example on Hyprland:
+*Settings → General → Launch at startup* writes `~/.config/autostart/openghub.desktop`, which GNOME, KDE, XFCE and other full desktops start with the session. Hyprland (without UWSM), Sway and most bare compositors ignore that folder. Start the app from the compositor's own config instead, for example on Hyprland:
 
 ```ini
 exec-once = openghub --minimized

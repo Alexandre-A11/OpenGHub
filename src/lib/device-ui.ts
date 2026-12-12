@@ -1,4 +1,5 @@
 /** Shared presentation helpers for devices — icons, labels, default tabs. */
+import { t } from "$lib/i18n.svelte";
 import type { IconName } from "$lib/components/Icon.svelte";
 import type { BatteryState, Connection, Device, DeviceKind, DeviceProfile } from "$lib/types";
 
@@ -49,7 +50,22 @@ export function batteryIcon(battery: BatteryState): IconName {
     : "batteryCharging";
 }
 
+export const chargeBands = ["Critical charge", "Low charge", "Normal charge", "High charge"] as const;
+
+export function batteryValue(battery: BatteryState): string {
+  if (battery.chargeLevel) return t(chargeBands[battery.chargeLevel - 1]);
+  if (battery.approximate && !battery.voltageMv && !battery.percentage) return "—";
+  return `${battery.approximate ? "≈" : ""}${battery.percentage}%`;
+}
+
 export function batteryLabel(battery: BatteryState): string {
+  if (battery.chargeLevel && battery.status === "discharging") {
+    return t("Charge level {level} of 4", { level: battery.chargeLevel });
+  }
+  return t(batteryStatus(battery));
+}
+
+function batteryStatus(battery: BatteryState): string {
   switch (battery.status) {
     case "charging":
     case "slowCharging":
@@ -63,7 +79,12 @@ export function batteryLabel(battery: BatteryState): string {
     case "unknown":
       return "Unknown";
     default:
-      return battery.approximate ? "Estimated" : "On battery";
+      if (!battery.approximate) return "On battery";
+      if (battery.voltageMv) return "Estimated from voltage";
+      if (!battery.percentage) return "Unknown";
+      if (battery.percentage <= 5) return "Critical battery";
+      if (battery.percentage <= 20) return "Low battery";
+      return battery.percentage >= 90 ? "Full" : "Good charge";
   }
 }
 
@@ -112,10 +133,7 @@ export function tabsFor(device: Device): { id: TabId; label: string; icon: IconN
     tabs.push({ id: "lighting", label: "Lighting", icon: "lightsync" });
     tabs.push({ id: "perkey", label: "Per key", icon: "keycap" });
     tabs.push({ id: "assignments", label: "Assignments", icon: "assignments" });
-    if (device.capabilities.aulaReceiver) {
-      // Over the radio: the battery, and how changes travel.
-      tabs.push({ id: "settings", label: "2.4 GHz", icon: "wireless" });
-    }
+    tabs.push({ id: "settings", label: "Settings", icon: "gear" });
     return tabs;
   }
   if (device.capabilities.jbl) {

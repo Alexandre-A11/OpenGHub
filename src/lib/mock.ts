@@ -177,7 +177,10 @@ function loadConfig(): Config {
   const stored = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
   if (stored) {
     try {
-      return JSON.parse(stored) as Config;
+      const saved = JSON.parse(stored) as Config;
+      saved.settings.batteryWarning ??= 20;
+      saved.settings.batteryCritical ??= 10;
+      return saved;
     } catch {
       /* fall through to defaults */
     }
@@ -222,6 +225,8 @@ function loadConfig(): Config {
     settings: {
       startMinimised: false,
       showBatteryNotifications: true,
+      batteryWarning: 20,
+      batteryCritical: 10,
       batteryPollSeconds: 60,
       illuminationFollowsProfile: false,
       autoSwitchProfiles: true,
@@ -361,6 +366,11 @@ export async function mockInvoke<T>(command: string, args: Record<string, unknow
         { id: "0x8060", name: "Adjustable Report Rate", index: 11, obsolete: false, hidden: false },
       ] as T;
 
+    case "read_device_dpi": {
+      const d = device(args.deviceId as string);
+      if (!d.dpi) throw "device has no adjustable sensor";
+      return d.dpi.current as T;
+    }
     case "set_device_dpi": {
       const d = device(args.deviceId as string);
       if (!d.dpi) throw "device has no adjustable sensor";
