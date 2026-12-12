@@ -466,6 +466,22 @@ pub struct Config {
     pub manual_games: Vec<crate::games::ManualGame>,
 }
 
+pub struct GameBindings {
+    pub profiles: std::collections::HashMap<String, String>,
+    pub manual: Vec<crate::games::ManualGame>,
+    pub persistent: Option<String>,
+    pub enabled: bool,
+}
+
+impl GameBindings {
+    pub fn target(&self, application: Option<&str>) -> Option<&String> {
+        if !self.enabled {
+            return None;
+        }
+        application.and_then(|id| self.profiles.get(id)).or(self.persistent.as_ref())
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Config {
@@ -509,6 +525,29 @@ impl Store {
         match &self.load_error {
             Some(message) => Err(Error::other(message.clone())),
             None => Ok(()),
+        }
+    }
+
+    /// Copy only detection inputs. Never hold the config lock while scanning /proc.
+    pub fn game_bindings(&self) -> GameBindings {
+        let cfg = self.config.lock();
+        let mut profiles = std::collections::HashMap::new();
+        let mut persistent = None;
+        for p in cfg.profiles.iter().filter(|p| !p.disabled) {
+            if p.id == cfg.settings.persistent_profile || (persistent.is_none() && p.id == "default") {
+                persistent = Some(p.id.clone());
+            }
+            if let Some(app) = &p.application_id {
+                if !profiles.contains_key(app) || cfg.settings.active_profile_per_app.get(app) == Some(&p.id) {
+                    profiles.insert(app.clone(), p.id.clone());
+                }
+            }
+        }
+        GameBindings {
+            profiles,
+            manual: cfg.manual_games.clone(),
+            persistent,
+            enabled: cfg.settings.auto_switch_profiles,
         }
     }
 

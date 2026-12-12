@@ -21,12 +21,23 @@ https://gamesapps-assets.ghub.logitechg.com/images/<hash>/<name>_poster.jpg
 `$XDG_DATA_HOME/openghub/apps/`, and refreshes after 24 hours. `cargo run --example appsdb`
 exercises the whole chain.
 
-**Detection on Linux** reads `/proc` rather than asking the compositor which window is
-focused — Wayland will not say. 809 of the 846 entries carry a Steam app id, and Steam exports
-`SteamAppId` into every game process it launches, so that is authoritative. Executable basenames
-from the Windows-oriented rules serve as a weaker fallback for Proton, Lutris and Heroic. A
-watcher polls every 3 s; when a bound game starts, its profile activates, and when it stops,
-Desktop takes over. **Settings → "Switch profiles with games"** turns this off.
+**Detection on Linux** checks running processes in `/proc` every three seconds.
+Open **Profiles → Game detection** to see the detected game and the active profile.
+Detection works independently of window focus and continues when automatic switching is off.
+
+Games with enabled profiles take priority. The watcher checks Steam's `SteamAppId`,
+the exact executable path of games added manually, and catalogue executable names, in
+that order. For Linux process names truncated to 15 bytes, a prefix must identify a
+single application. Launchers, interpreters and Wine wrappers can obscure the actual
+game path. For manual entries, select the game binary itself.
+
+The game uses its last selected enabled profile. When it exits, the persistent profile
+takes over (Desktop by default). **Settings → General → Switch profiles with games**
+controls automatic switching. Enabling it again rechecks the running game.
+
+Run `cargo run --example appsdb -- --offline` from `src-tauri` to inspect Steam and
+manual matches with the downloadable catalogue excluded. It prints the selected
+application and automatic profile without changing device settings.
 
 Note that none of this is Logitech's *device* depot channel, which is a separate, internal,
 token-gated service (see the section on device artwork).

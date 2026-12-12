@@ -1328,9 +1328,14 @@ pub async fn refresh_application_database(
 /// The application detected as running right now.
 #[tauri::command]
 pub async fn get_active_application(
+    store: State<'_, Store>,
     db: State<'_, std::sync::Arc<crate::apps::AppDatabase>>,
 ) -> Result<Option<String>> {
-    Ok(db.detect_running())
+    let db = db.inner().clone();
+    let bindings = store.game_bindings();
+    tauri::async_runtime::spawn_blocking(move || db.detect_running(&bindings))
+        .await
+        .map_err(|e| Error::other(e.to_string()))
 }
 
 /// Disables or re-enables a game's profile without deleting it.

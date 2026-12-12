@@ -562,64 +562,68 @@ pub fn spawn_artwork_fetch(app: tauri::AppHandle, devices: Vec<state::DeviceSnap
 fn spawn_application_watcher(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let db = app.state::<std::sync::Arc<apps::AppDatabase>>().inner().clone();
-        let loaded = tauri::async_runtime::spawn_blocking({
-            let db = db.clone();
-            move || db.load()
-        })
-        .await;
-        match loaded {
-            Ok(Ok(info)) => log::info!(
-                "application database {} ({} apps)",
-                info.version,
-                info.application_count
-            ),
-            Ok(Err(e)) => log::warn!("application database unavailable: {e}"),
-            Err(e) => log::warn!("application database task failed: {e}"),
-        }
+        // A slow catalogue download must not block manual or Steam bindings.
+        let catalogue = db.clone();
+        let loading = tokio::task::spawn_blocking(move || match catalogue.load() {
+            Ok(info) => log::info!("application database {} ({} apps)", info.version, info.application_count),
+            Err(e) => log::warn!("application database unavailable: {e}"),
+        });
 
-        // `None` until the first check, so a game profile left active from
-        // before (no game running now) is switched back on start as well.
-        let mut last: Option<Option<String>> = None;
+        let mut last_game = None;
+        let mut last_target = None;
         loop {
             tokio::time::sleep(Duration::from_secs(3)).await;
-            let current = db.detect_running();
-            if last.as_ref() == Some(&current) {
-                continue;
-            }
-            last = Some(current.clone());
-            let _ = app.emit(commands::EVENT_ACTIVE_APPLICATION, &current);
-
-            // Switch profiles to match, if the user has that on.
             let store = app.state::<Store>();
-            let cfg = store.get();
-            if !cfg.settings.auto_switch_profiles {
+            let scan = db.clone();
+            let bindings = store.game_bindings();
+            let Ok((bindings, current)) = tauri::async_runtime::spawn_blocking(move || {
+                let current = scan.detect_running(&bindings);
+                (bindings, current)
+            }).await else { continue };
+            let changed = last_game.as_ref() != Some(&current);
+            if changed {
+                last_game = Some(current.clone());
+                let _ = app.emit(commands::EVENT_ACTIVE_APPLICATION, &current);
+            }
+            // Wait for the catalogue before falling back to Desktop.
+            if !loading.is_finished() && !current.as_ref().is_some_and(|id| bindings.profiles.contains_key(id)) {
                 continue;
             }
-            let persistent = cfg.settings.persistent_profile.as_str();
-            let target = match &current {
-                Some(id) => cfg
-                    .settings
-                    .active_profile_per_app
-                    .get(id)
-                    .and_then(|pid| cfg.profiles.iter().find(|p| &p.id == pid && !p.disabled))
-                    .or_else(|| cfg.profiles.iter().find(|p| !p.disabled && p.application_id.as_deref() == Some(id)))
-                    // A disabled game behaves as if it were not running.
-                    .or_else(|| cfg.profiles.iter().find(|p| p.id == persistent)),
-                None => cfg.profiles.iter().find(|p| p.id == persistent),
+            let target = bindings.target(current.as_deref());
+            // Re-evaluate when bindings change or switching is re-enabled.
+            // Respect a manual override while the game and target stay the same.
+            if !changed && target == last_target.as_ref() {
+                continue;
+            }
+            let Some(id) = target else {
+                last_target = None;
+                continue;
             };
-            if let Some(profile) = target {
-                if profile.id != cfg.active_profile {
-                    log::info!("switching to profile '{}'", profile.name);
-                    let id = profile.id.clone();
-                    if let Err(e) = store.update(|c| c.active_profile = id) {
+            let cfg = store.get();
+            let Some(profile) = cfg.profiles.iter().find(|p| &p.id == id && !p.disabled) else { continue };
+            if profile.id != cfg.active_profile {
+                log::info!("switching to profile '{}'", profile.name);
+                match store.update(|c| {
+                    if !c.settings.auto_switch_profiles || !c.profiles.iter().any(|p| &p.id == id && !p.disabled) {
+                        return false;
+                    }
+                    c.active_profile = id.clone();
+                    true
+                }) {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(e) => {
                         log::error!("could not switch profile: {e}");
+                        last_target = None;
                         continue;
                     }
-                    let _ = app.emit("automatic-profile-switch", &profile.name);
-                    let _ = app.emit(commands::EVENT_CONFIG_CHANGED, store.get());
-                    apply_all_profiles(&app);
                 }
+                let _ = app.emit("automatic-profile-switch", &profile.name);
+                let _ = app.emit(commands::EVENT_CONFIG_CHANGED, store.get());
+                apply_all_profiles(&app);
+                refresh_tray_menu(&app);
             }
+            last_target = Some(id.clone());
         }
     });
 }

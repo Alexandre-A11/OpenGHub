@@ -5,6 +5,7 @@
  * navigation is instant, and patches it in place when `battery-update` /
  * `device-updated` events arrive rather than refetching the whole list.
  */
+import { batteryHistory } from "./battery-history.svelte";
 import * as api from "$lib/api";
 import type { BatteryEvent, Device, DeviceListPayload, EmptyReason } from "$lib/types";
 
@@ -32,6 +33,8 @@ class DeviceStore {
   }
 
   apply(payload: DeviceListPayload) {
+    batteryHistory.prune();
+    if (!payload.demo) payload.devices.forEach((d) => batteryHistory.observe(d));
     this.devices = payload.devices;
     this.demo = payload.demo;
     this.error = payload.error;
@@ -62,12 +65,18 @@ class DeviceStore {
 
   patch(device: Device) {
     const i = this.devices.findIndex((d) => d.id === device.id);
-    if (i >= 0) this.devices[i] = device;
+    if (i >= 0) {
+      this.devices[i] = device;
+      if (!this.demo) batteryHistory.observe(device);
+    }
   }
 
   patchBattery({ deviceId, battery }: BatteryEvent) {
     const device = this.get(deviceId);
-    if (device) device.battery = battery;
+    if (device) {
+      device.battery = battery;
+      if (!this.demo) batteryHistory.observe(device);
+    }
   }
 
   async setDpi(id: string, dpi: number) {
