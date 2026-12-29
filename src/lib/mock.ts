@@ -225,6 +225,7 @@ function loadConfig(): Config {
     settings: {
       startMinimised: false,
       showBatteryNotifications: true,
+      showActivityNotifications: true,
       batteryWarning: 20,
       batteryCritical: 10,
       batteryPollSeconds: 60,
@@ -348,7 +349,9 @@ function activeProfile() {
 
 export async function mockInvoke<T>(command: string, args: Record<string, unknown>): Promise<T> {
   // A touch of latency, so loading states are exercised during UI work.
-  await new Promise((r) => setTimeout(r, 40));
+  // `?delay=1500` slows every call down, to look at them.
+  const delay = Number(new URLSearchParams(location.search).get("delay")) || 40;
+  await new Promise((r) => setTimeout(r, delay));
 
   switch (command) {
     case "get_connected_devices":

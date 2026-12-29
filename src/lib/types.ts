@@ -561,6 +561,8 @@ export interface ScriptStatus {
 export interface Settings {
   startMinimised: boolean;
   showBatteryNotifications: boolean;
+  /** Desktop notifications about restored or failed settings, window hidden. */
+  showActivityNotifications: boolean;
   batteryWarning: number;
   batteryCritical: number;
   batteryPollSeconds: number;

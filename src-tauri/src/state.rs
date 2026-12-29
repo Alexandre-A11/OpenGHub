@@ -1,7 +1,7 @@
 //! Device manager: owns the HID handles, caches what we know about each device
 //! and keeps the frontend's view of the world in sync.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use hidapi::HidApi;
 use parking_lot::Mutex;
@@ -271,6 +271,14 @@ struct Inner {
     /// table, so profile switches and restarts do not rewrite flash needlessly.
     onboard_written: HashMap<String, u64>,
     snapshots: HashMap<String, DeviceSnapshot>,
+    /// Devices reached through a new connection since the last
+    /// [`DeviceManager::take_reopened`]. They may have lost power in between,
+    /// so everything the app set on them has to be sent again, even when the
+    /// list never showed them as gone.
+    reopened: HashSet<String>,
+    /// A HID++ device was found but stopped answering halfway through being
+    /// identified: scan again.
+    hidpp_waiting: bool,
     /// Address id (`046d:c547:1@3-6`) → the device's own id. A device keeps
     /// one id however it is connected, so its profile follows it from cable
     /// to receiver the way G HUB's does.
@@ -315,6 +323,8 @@ impl DeviceManager {
                 spy_index: HashMap::new(),
                 onboard_written: HashMap::new(),
                 snapshots: HashMap::new(),
+                reopened: HashSet::new(),
+                hidpp_waiting: false,
                 aliases: HashMap::new(),
                 gkey_index: HashMap::new(),
                 mkeys: HashMap::new(),
@@ -378,10 +388,15 @@ impl DeviceManager {
 
     /// Whether a rescan could find something the cached list is missing: we
     /// are on the stand-in demo list, or a known device went offline (asleep,
-    /// switched off, out of range).
+    /// switched off, out of range). Not for a headset switched off while its
+    /// dongle is open: `poll_jbl` sees it come back, and scanning until then
+    /// would talk to every other device all along.
     pub fn needs_rescan(&self) -> bool {
         let inner = self.inner.lock();
-        inner.auto_demo || inner.aula_rx_waiting || inner.snapshots.values().any(|s| !s.demo && !s.online)
+        inner.auto_demo
+            || inner.aula_rx_waiting
+            || inner.hidpp_waiting
+            || inner.snapshots.values().any(|s| !s.demo && !s.online && !inner.jbl.contains_key(&s.id))
     }
 
     /// Devices whose receiver reported that they re-linked (woke up) since the
@@ -396,6 +411,91 @@ impl DeviceManager {
             .iter_mut()
             .filter_map(|(id, h)| h.take_reconnected().then(|| id.clone()))
             .collect()
+    }
+
+    /// Devices reached through a new connection since the last call.
+    pub fn take_reopened(&self) -> Vec<String> {
+        std::mem::take(&mut self.inner.lock().reopened).into_iter().collect()
+    }
+
+    /// Closes the handles opened on hidraw nodes that are gone or were
+    /// re-created, so the next scan opens the devices again.
+    pub fn forget_paths(&self, paths: &[String]) {
+        let mut inner = self.inner.lock();
+        inner.handles.retain(|_, h| !paths.contains(&h.address.path));
+        inner.aula.retain(|_, h| !paths.contains(&h.path));
+        inner.aula_rx.retain(|_, h| !paths.contains(&h.path));
+        inner.jbl.retain(|_, h| !paths.contains(&h.path));
+    }
+
+    /// Puts the sensor on `target` and reads it back. The device is asked for
+    /// its mode and DPI first, since both can change behind the app's back: a
+    /// mouse that lost power runs its on-board profile again, whatever the
+    /// cached snapshot says. Only for devices the app drives itself, not ones
+    /// the user put in on-board memory mode.
+    pub fn sync_dpi(&self, id: &str, target: u16) -> DpiSync {
+        let mut inner = self.inner.lock();
+        if inner.demo {
+            return DpiSync::InPlace;
+        }
+        let sensor = inner.snapshots.get(id).and_then(|s| s.dpi.as_ref()).map(|d| d.sensor).unwrap_or(0);
+        let mut reached = false;
+        let result = inner.with_handle(id, |h| {
+            let reverted = features::take_host_mode(h)?;
+            let before = features::read_dpi(h, sensor)?;
+            reached = true;
+            let wanted = features::snap_dpi(&before, target);
+            if before.current == wanted {
+                return Ok((before.current, reverted, before));
+            }
+            features::write_dpi(h, sensor, wanted)?;
+            let after = features::read_dpi(h, sensor)?;
+            if after.current != wanted {
+                return Err(Error::other(format!("the sensor stayed at {} DPI", after.current)));
+            }
+            Ok((before.current, reverted, after))
+        });
+        match result {
+            Ok((from, reverted, dpi)) => {
+                let to = dpi.current;
+                if let Some(snap) = inner.snapshots.get_mut(id) {
+                    snap.dpi = Some(dpi);
+                    if snap.onboard_mode.is_some() {
+                        snap.onboard_mode = Some(false);
+                    }
+                    snap.last_error = None;
+                }
+                if from == to && !reverted {
+                    DpiSync::InPlace
+                } else {
+                    DpiSync::Applied { from, to, reverted }
+                }
+            }
+            Err(e) if !reached || connection_lost(&e) || matches!(e, Error::Timeout) => {
+                // Asleep: show it offline, so scans look for it until it is back.
+                if matches!(e, Error::Timeout) {
+                    if let Some(snap) = inner.snapshots.get_mut(id) {
+                        snap.online = false;
+                    }
+                }
+                DpiSync::Unreachable(e)
+            }
+            Err(e) => DpiSync::Refused(e),
+        }
+    }
+
+    /// Takes back a device that fell into its on-board profile although the
+    /// app drives it. True when it had.
+    pub fn take_host_mode(&self, id: &str) -> Result<bool> {
+        let mut inner = self.inner.lock();
+        if inner.demo {
+            return Ok(false);
+        }
+        let reverted = inner.with_handle(id, features::take_host_mode)?;
+        if let Some(snap) = inner.snapshots.get_mut(id).filter(|s| s.onboard_mode.is_some()) {
+            snap.onboard_mode = Some(false);
+        }
+        Ok(reverted)
     }
 
     /// Reads the sensor's current DPI from the device (not the cache).
@@ -1548,6 +1648,13 @@ impl Inner {
         // Names of devices we could see but not open, so the UI can name them.
         let mut unopenable: Vec<String> = Vec::new();
         let mut seen: Vec<String> = Vec::new();
+        // Known HID++ devices whose connection is there but did not answer.
+        let mut silent: Vec<String> = Vec::new();
+        self.hidpp_waiting = false;
+        // Probing a receiver's empty slots makes it announce its devices again,
+        // which looks just like one waking up. Remember who really did.
+        let woke: HashSet<String> =
+            self.handles.iter_mut().filter_map(|(id, h)| h.take_reconnected().then(|| id.clone())).collect();
 
         for endpoint in &endpoints {
             // A receiver is a bridge, not a device: probe its six child slots.
@@ -1571,22 +1678,32 @@ impl Inner {
                 // Known connection: reuse its handle under the device's id.
                 if let Some(id) = self.aliases.get(&address_id).cloned().filter(|id| self.handles.contains_key(id)) {
                     let handle = self.handles.get_mut(&id).expect("checked");
-                    if handle.address.id() != address_id || handle.ping().is_err() {
-                        if handle.address.id() == address_id {
-                            self.handles.remove(&id);
-                        }
+                    if handle.address.id() != address_id {
                         self.aliases.remove(&address_id);
                         continue;
                     }
-                    let mut snapshot = self
-                        .snapshots
-                        .remove(&id)
-                        .unwrap_or_else(|| DeviceSnapshot::placeholder(&address, String::new(), DeviceKind::Other));
-                    probe(handle, &mut snapshot, endpoint);
-                    snapshot.id = id.clone();
-                    self.snapshots.insert(id.clone(), snapshot);
-                    seen.push(id);
-                    continue;
+                    match handle.ping() {
+                        Ok(_) => {
+                            let mut snapshot = self
+                                .snapshots
+                                .remove(&id)
+                                .unwrap_or_else(|| DeviceSnapshot::placeholder(&address, String::new(), DeviceKind::Other));
+                            probe(handle, &mut snapshot, endpoint);
+                            snapshot.id = id.clone();
+                            self.snapshots.insert(id.clone(), snapshot);
+                            seen.push(id);
+                            continue;
+                        }
+                        // The node was re-created (a resume, a replug): open it
+                        // again below, in this same pass.
+                        Err(Error::NotConnected | Error::Hid(_)) => {
+                            self.handles.remove(&id);
+                        }
+                        Err(_) => {
+                            silent.push(id);
+                            continue;
+                        }
+                    }
                 }
 
                 let mut handle = match Handle::open(api, address.clone()) {
@@ -1606,7 +1723,16 @@ impl Inner {
                 };
 
                 // A receiver slot with nothing paired into it never answers.
+                // One the app knows is asleep or still linking.
                 if handle.ping().is_err() {
+                    silent.extend(self.aliases.get(&address_id).cloned());
+                    continue;
+                }
+                // Without its model ids the device would get another id, and so
+                // another profile. Leave it for the next scan.
+                if matches!(features::read_model_ids(&mut handle), Err(Error::Timeout)) {
+                    self.hidpp_waiting = true;
+                    silent.extend(self.aliases.get(&address_id).cloned());
                     continue;
                 }
 
@@ -1618,12 +1744,32 @@ impl Inner {
                 if let Some(old) = self.snapshots.remove(&id) {
                     // Same device, new connection: keep what is not re-read.
                     snapshot.onboard_mode = snapshot.onboard_mode.or(old.onboard_mode);
+                    snapshot.dpi = snapshot.dpi.or(old.dpi);
+                    snapshot.capabilities.dpi |= old.capabilities.dpi;
+                    snapshot.capabilities.onboard_memory |= old.capabilities.onboard_memory;
                 }
+                self.reopened.insert(id.clone());
                 snapshot.id = id.clone();
                 self.aliases.retain(|_, v| *v != id);
                 self.aliases.insert(address_id, id.clone());
                 self.handles.insert(id.clone(), handle);
                 self.snapshots.insert(id.clone(), snapshot);
+                seen.push(id);
+            }
+        }
+
+        for (id, handle) in &mut self.handles {
+            handle.set_reconnected(woke.contains(id));
+        }
+
+        // Keep a known device that is asleep on the list as offline. Dropping
+        // it would also stop the scans that find it when it wakes up.
+        for id in silent {
+            if seen.contains(&id) {
+                continue;
+            }
+            if let Some(snapshot) = self.snapshots.get_mut(&id) {
+                snapshot.online = false;
                 seen.push(id);
             }
         }
@@ -1844,6 +1990,7 @@ impl Inner {
         self.onboard_written.retain(|id, _| seen.contains(id));
         self.snapshots.retain(|id, _| seen.contains(id));
         self.aliases.retain(|_, id| seen.contains(id));
+        self.reopened.retain(|id| seen.contains(id));
         self.order = seen;
 
         if self.order.is_empty() {
@@ -1905,7 +2052,6 @@ impl Inner {
         if matches!(&result, Err(e) if connection_lost(e)) {
             log::info!("{id}: connection changed, rescanning");
             self.handles.remove(id);
-            self.aliases.retain(|_, v| v != id);
             self.refresh();
             return result;
         }
@@ -2156,7 +2302,20 @@ struct MKeys {
     macros: Vec<MacroDef>,
 }
 
-/// Errors that mean the handle no longer reaches the device.
+/// How [`DeviceManager::sync_dpi`] went.
+#[derive(Debug)]
+pub enum DpiSync {
+    /// Already right.
+    InPlace,
+    /// Changed, and confirmed by reading it back. `reverted`: the device had
+    /// gone back to its on-board profile.
+    Applied { from: u16, to: u16, reverted: bool },
+    /// Nothing was learned: asleep, out of range or just reconnected.
+    Unreachable(Error),
+    /// The device answers but did not take the DPI.
+    Refused(Error),
+}
+
 /// What one pass over the JBL headsets found.
 #[derive(Debug, Default)]
 pub struct JblPoll {
@@ -2184,6 +2343,7 @@ fn apply_jbl_status(snapshot: &mut DeviceSnapshot, status: jbl::Status) {
     snapshot.jbl_status = Some(status);
 }
 
+/// Errors that mean the handle no longer reaches the device.
 pub fn connection_lost(e: &Error) -> bool {
     matches!(e, Error::NotConnected | Error::Hid(_))
         || matches!(e, Error::Protocol(p) if p.0 == hidpp::ProtocolError::BUSY)

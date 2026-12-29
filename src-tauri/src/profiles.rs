@@ -296,6 +296,10 @@ pub struct Settings {
     pub start_minimised: bool,
     #[serde(default = "default_true")]
     pub show_battery_notifications: bool,
+    /// Desktop notifications about restored or failed device settings while
+    /// the window is hidden.
+    #[serde(default = "default_true")]
+    pub show_activity_notifications: bool,
     #[serde(default = "default_battery_warning")]
     pub battery_warning: u8,
     #[serde(default = "default_battery_critical")]
@@ -428,6 +432,7 @@ impl Default for Settings {
         Settings {
             start_minimised: false,
             show_battery_notifications: true,
+            show_activity_notifications: true,
             battery_warning: default_battery_warning(),
             battery_critical: default_battery_critical(),
             battery_poll_seconds: default_poll_secs(),

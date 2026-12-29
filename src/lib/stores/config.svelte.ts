@@ -22,6 +22,7 @@ class ConfigStore {
   settings = $state<Settings>({
     startMinimised: false,
     showBatteryNotifications: true,
+    showActivityNotifications: true,
     batteryWarning: 20,
     batteryCritical: 10,
     batteryPollSeconds: 60,

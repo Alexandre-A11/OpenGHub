@@ -2,6 +2,7 @@
   import "../app.css";
   import { onMount } from "svelte";
   import * as api from "$lib/api";
+  import { activity, type BackendActivity } from "$lib/stores/activity.svelte";
   import { artwork } from "$lib/stores/artwork.svelte";
   import { configStore } from "$lib/stores/config.svelte";
   import { deviceStore } from "$lib/stores/devices.svelte";
@@ -60,6 +61,10 @@
       const unBattery = await api.on<string>(api.events.batteryAlert, (message) => {
         ui.toast(message, "error", 10000);
       });
+      const unActivity = await api.on<BackendActivity>(api.events.activity, (a) => activity.backend(a));
+      const unNotice = await api.on<{ message: string; tone: "success" | "error" }>(api.events.notice, (n) => {
+        ui.toast(n.message, n.tone, n.tone === "error" ? 10000 : 5000);
+      });
       const unArt = await api.on(api.events.artworkChanged, () => {
         artwork.load();
         ui.toast("Device artwork downloaded.", "success", 3000);
@@ -72,6 +77,8 @@
         unConfig();
         unApp();
         unBattery();
+        unActivity();
+        unNotice();
         unArt();
         unNav();
       };

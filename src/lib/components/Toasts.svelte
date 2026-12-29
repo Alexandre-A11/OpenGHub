@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "$lib/i18n.svelte";
+  import { activity } from "$lib/stores/activity.svelte";
   import { ui } from "$lib/stores/ui.svelte";
   import Icon from "./Icon.svelte";
 </script>
@@ -14,6 +15,19 @@
       </button>
     </div>
   {/each}
+  {#if activity.shown}
+    {@const work = activity.shown}
+    <div class="toast busy" class:done={work.state === "done"}>
+      {#if work.state === "done"}
+        <Icon name="check" size={15} />
+      {:else}
+        <span class="spinner" aria-hidden="true"></span>
+      {/if}
+      <span>
+        {t(work.label)}{work.subject ? ` · ${work.subject}` : ""}{work.state === "done" ? "" : "…"}
+      </span>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -54,8 +68,36 @@
     border-left-color: var(--accent);
   }
 
-  .toast span {
+  .toast > span:not(.spinner) {
     flex: 1;
+  }
+
+  .toast.busy {
+    align-self: flex-end;
+    padding-right: 16px;
+    border-left-color: var(--accent);
+  }
+  .toast.busy.done {
+    border-left-color: var(--success);
+  }
+
+  .spinner {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    border: 2px solid var(--line-strong);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 800ms linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .toast { animation: none; }
+    .spinner { animation-duration: 2.4s; }
   }
 
   .toast button {

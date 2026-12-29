@@ -212,6 +212,13 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="046d", TAG+="uaccess"`;
           />
 
           <Toggle
+            checked={configStore.settings.showActivityNotifications}
+            label={t("Device notifications")}
+            description={t("With the window hidden, notify when device settings are restored after the computer was suspended, or could not be applied.")}
+            onchange={(v) => save({ showActivityNotifications: v })}
+          />
+
+          <Toggle
             checked={configStore.settings.autoSwitchProfiles}
             label={t("Switch profiles with games")}
             description={t("Activate a profile bound to a game when it starts, and return to Desktop when it stops.")}
