@@ -275,6 +275,16 @@ fn feature_name(id: u16) -> &'static str {
     }
 }
 
+/// Runs `op` again when it failed on a dead connection: the failed call has
+/// already rescanned, so the second one goes through the new connection. Only
+/// for operations that are safe to send twice.
+fn reconnecting<T>(op: impl Fn() -> Result<T>) -> Result<T> {
+    match op() {
+        Err(e) if crate::state::connection_lost(&e) => op(),
+        other => other,
+    }
+}
+
 /// A manual check must fail visibly if the sleeping sensor cannot be read.
 #[tauri::command]
 pub async fn read_device_dpi(
@@ -282,7 +292,7 @@ pub async fn read_device_dpi(
     manager: State<'_, DeviceManager>,
     device_id: String,
 ) -> Result<u16> {
-    let current = manager.read_current_dpi(&device_id)?;
+    let current = reconnecting(|| manager.read_current_dpi(&device_id))?;
     emit_device_update(&app, &manager, &device_id);
     Ok(current)
 }
@@ -297,7 +307,7 @@ pub async fn set_device_dpi(
     dpi: u16,
     store: State<'_, Store>,
 ) -> Result<DpiState> {
-    if manager.snapshot(&device_id).and_then(|s| s.onboard_mode) == Some(true) {
+    if store.get().settings.onboard_mode_devices.contains(&device_id) {
         // Onboard mode: the ladder lives in the profile sector.
         let cfg = store.get();
         let dp = cfg
@@ -326,7 +336,13 @@ pub async fn set_device_dpi(
             .and_then(|s| s.dpi)
             .ok_or_else(|| Error::other("no DPI state"));
     }
+    // The user did not choose on-board mode, so a device in it lost power and
+    // fell back to its own profile: writing there would leave it that way.
+    let reverted = reconnecting(|| manager.take_host_mode(&device_id))?;
     let state = manager.set_dpi(&device_id, dpi)?;
+    if reverted {
+        crate::apply_assignment_profiles(&app, Some(&device_id));
+    }
     emit_device_update(&app, &manager, &device_id);
     Ok(state)
 }
@@ -699,7 +715,7 @@ pub async fn set_polling_rate(
     rate_hz: u32,
     store: State<'_, Store>,
 ) -> Result<ReportRateState> {
-    if manager.snapshot(&device_id).and_then(|s| s.onboard_mode) == Some(true) {
+    if store.get().settings.onboard_mode_devices.contains(&device_id) {
         let cfg = store.get();
         let dp = cfg
             .profiles
@@ -717,6 +733,7 @@ pub async fn set_polling_rate(
             .and_then(|s| s.report_rate)
             .ok_or_else(|| Error::other("no report rate state"));
     }
+    reconnecting(|| manager.take_host_mode(&device_id))?;
     let state = manager.set_report_rate(&device_id, rate_hz)?;
     emit_device_update(&app, &manager, &device_id);
     Ok(state)
@@ -806,11 +823,7 @@ pub async fn set_device_lighting(
         let entries: Vec<(u8, [u8; 3], LightEffect)> = zones.into_iter().map(|z| (z, rgb, effect)).collect();
         return manager.write_onboard_lighting(&request.device_id, &entries);
     }
-    let mut result = manager.set_lighting(&request.device_id, request.zone, rgb, effect, request.persist);
-    // The failed call has already rescanned; a colour is safe to send twice.
-    if matches!(&result, Err(e) if crate::state::connection_lost(e)) {
-        result = manager.set_lighting(&request.device_id, request.zone, rgb, effect, request.persist);
-    }
+    let result = reconnecting(|| manager.set_lighting(&request.device_id, request.zone, rgb, effect, request.persist));
     if let Err(e) = &result {
         log::warn!("{}: lighting zone {} not applied: {e}", request.device_id, request.zone);
     }
@@ -839,7 +852,7 @@ pub async fn set_onboard_mode(
     if on {
         crate::write_profile_to_device(&app, &device_id);
     }
-    crate::apply_assignment_profiles(&app);
+    crate::apply_assignment_profiles(&app, None);
     let _ = manager.refresh_device(&device_id);
     emit_device_update(&app, &manager, &device_id);
     let _ = app.emit(EVENT_CONFIG_CHANGED, store.get());
@@ -1328,9 +1341,14 @@ pub async fn refresh_application_database(
 /// The application detected as running right now.
 #[tauri::command]
 pub async fn get_active_application(
+    store: State<'_, Store>,
     db: State<'_, std::sync::Arc<crate::apps::AppDatabase>>,
 ) -> Result<Option<String>> {
-    Ok(db.detect_running())
+    let db = db.inner().clone();
+    let bindings = store.game_bindings();
+    tauri::async_runtime::spawn_blocking(move || db.detect_running(&bindings))
+        .await
+        .map_err(|e| Error::other(e.to_string()))
 }
 
 /// Disables or re-enables a game's profile without deleting it.
@@ -1402,7 +1420,7 @@ pub async fn set_device_settings(
         cfg.settings.device_settings.insert(id, s);
     })?;
     crate::apply_device_settings(&app, Some(&device_id));
-    crate::apply_assignment_profiles(&app);
+    crate::apply_assignment_profiles(&app, None);
     let _ = app.emit(EVENT_CONFIG_CHANGED, store.get());
     Ok(settings)
 }
@@ -1658,7 +1676,7 @@ pub async fn set_profile_script(
         }
         // The spy has to be on for the script to hear buttons, off again once
         // nothing needs it.
-        crate::apply_assignment_profiles(&app);
+        crate::apply_assignment_profiles(&app, None);
     }
     let _ = app.emit(EVENT_CONFIG_CHANGED, cfg.clone());
     Ok(cfg)
@@ -2250,5 +2268,24 @@ mod tests {
     fn known_features_are_named() {
         assert_eq!(feature_name(0x2201), "Adjustable DPI");
         assert_eq!(feature_name(0x1234), "Unknown");
+    }
+
+    #[test]
+    fn only_a_dead_connection_is_tried_once_more() {
+        let calls = std::cell::Cell::new(0);
+        let run = |first: Option<fn() -> Error>| {
+            calls.set(0);
+            reconnecting(|| {
+                calls.set(calls.get() + 1);
+                match first {
+                    Some(e) if calls.get() == 1 => Err(e()),
+                    _ => Ok(calls.get()),
+                }
+            })
+        };
+        assert_eq!(run(None).unwrap(), 1);
+        assert_eq!(run(Some(|| Error::NotConnected)).unwrap(), 2);
+        assert!(matches!(run(Some(|| Error::Timeout)), Err(Error::Timeout)));
+        assert_eq!(calls.get(), 1);
     }
 }

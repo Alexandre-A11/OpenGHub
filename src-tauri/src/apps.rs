@@ -315,61 +315,65 @@ impl AppDatabase {
 
     /// Which known application is running right now, if any.
     ///
-    /// Steam first: it exports `SteamAppId` into every process it launches, and
-    /// that is authoritative. Then executable basename, for games launched some
-    /// other way. Returns the application id.
-    pub fn detect_running(&self) -> Option<String> {
+    /// Prefer games with an enabled profile. Steam IDs and exact manual
+    /// paths also work when the downloadable catalogue is unavailable.
+    pub fn detect_running(&self, bindings: &crate::profiles::GameBindings) -> Option<String> {
         let guard = self.inner.read();
-        let l = guard.as_ref()?;
-        let mut by_exe: Option<String> = None;
-
-        for entry in std::fs::read_dir("/proc").ok()?.flatten() {
-            let name = entry.file_name();
-            let Some(pid) = name.to_str().filter(|s| s.chars().all(|c| c.is_ascii_digit())) else {
-                continue;
+        let db = guard.as_ref();
+        let manual: HashMap<_, _> = bindings.manual.iter().map(|game| {
+            let path = std::fs::canonicalize(&game.exec).unwrap_or_else(|_| PathBuf::from(&game.exec));
+            let local = format!("manual:{}", game.id);
+            let id = if bindings.profiles.contains_key(&local) {
+                local
+            } else {
+                db.and_then(|l| l.apps.iter().find(|a| a.name.eq_ignore_ascii_case(&game.name)))
+                    .map(|a| a.id.clone()).unwrap_or(local)
             };
-            let base = PathBuf::from("/proc").join(pid);
-
-            // Launchers and runtime helpers carry the game's SteamAppId too,
-            // and some (Gaijin's launcher for War Thunder) stay open after the
-            // game quits; they must not keep the game's profile active.
-            let comm = std::fs::read_to_string(base.join("comm")).unwrap_or_default();
-            if is_helper_process(comm.trim()) {
+            (path, id)
+        }).collect();
+        let mut best = None;
+        for entry in std::fs::read_dir("/proc").ok()?.flatten() {
+            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else { continue };
+            let base = entry.path();
+            let Ok(comm) = std::fs::read_to_string(base.join("comm")) else { continue };
+            let comm = comm.trim().to_ascii_lowercase();
+            if comm.is_empty() || is_helper_process(&comm) {
                 continue;
             }
-
-            if let Ok(environ) = std::fs::read(base.join("environ")) {
-                for var in environ.split(|b| *b == 0) {
-                    if let Some(id) = var.strip_prefix(b"SteamAppId=") {
-                        if let Ok(id) = std::str::from_utf8(id) {
-                            if let Some(app) = l.by_steam_id.get(id) {
-                                return Some(app.clone());
-                            }
-                            // An installed game Logitech does not list: its
-                            // id is the one `games::scan` gave it.
-                            if !id.is_empty() && id != "0" && id.chars().all(|c| c.is_ascii_digit()) {
-                                return Some(format!("steam:{id}"));
-                            }
-                        }
+            let steam = std::fs::read(base.join("environ")).ok().and_then(|env| {
+                env.split(|b| *b == 0).find_map(|var| {
+                    let id = std::str::from_utf8(var.strip_prefix(b"SteamAppId=")?).ok()?;
+                    if id.is_empty() || id == "0" || !id.bytes().all(|c| c.is_ascii_digit()) {
+                        return None;
                     }
-                }
-            }
-
-            if by_exe.is_none() {
-                if let Ok(comm) = std::fs::read_to_string(base.join("comm")) {
-                    let comm = comm.trim().to_ascii_lowercase();
-                    // `comm` is truncated to 15 chars; match on prefix of the exe name.
-                    if let Some((_, app)) = l
-                        .by_executable
-                        .iter()
-                        .find(|(exe, _)| exe.starts_with(&comm) && comm.len() >= 6)
-                    {
-                        by_exe = Some(app.clone());
+                    let local = format!("steam:{id}");
+                    if bindings.profiles.contains_key(&local) {
+                        return Some(local);
                     }
+                    Some(db.and_then(|l| l.by_steam_id.get(id)).cloned().unwrap_or(local))
+                })
+            });
+            let path = if manual.is_empty() { None } else { std::fs::read_link(base.join("exe")).ok() };
+            let custom = path.as_ref().and_then(|p| manual.get(p));
+            let executable = db.and_then(|l| {
+                l.by_executable.get(&comm).or_else(|| {
+                    // Linux truncates comm to 15 bytes. Ignore ambiguous prefixes.
+                    if comm.len() != 15 { return None; }
+                    let mut matches = l.by_executable.iter().filter(|(exe, _)| exe.starts_with(&comm));
+                    let (_, first) = matches.next()?;
+                    matches.all(|(_, other)| other == first).then_some(first)
+                })
+            });
+            // Stable tie-break across arbitrary directory iteration order.
+            for (priority, id) in [(3, steam.as_ref()), (2, custom), (1, executable)] {
+                let Some(id) = id else { continue };
+                let candidate = (bindings.profiles.contains_key(id), priority, pid, id.clone());
+                if best.as_ref().is_none_or(|old| &candidate > old) {
+                    best = Some(candidate);
                 }
             }
         }
-        by_exe
+        best.map(|(_, _, _, id)| id)
     }
 }
 

@@ -253,7 +253,10 @@
         {#if readFailed}
           <p class="mismatch" role="alert">{t("Could not read the sensor. Wake the mouse and try again.")}</p>
         {:else if !busy && stages[activeStage] && stages[activeStage] !== dpi.current}
-          <p class="mismatch">{t("Profile target")} · {stages[activeStage]} DPI</p>
+          <p class="mismatch">
+            {t("Profile target")} · {stages[activeStage]} DPI
+            <button class="apply" onclick={() => applyDpi(stages[activeStage])}>{t("Apply now")}</button>
+          </p>
         {/if}
         <div class="legend">
           <span class="diamond"></span>
@@ -456,6 +459,8 @@
   .sensor-row button:hover { background: var(--surface); }
   .sensor-row button:disabled { opacity: 0.5; }
   .mismatch { color: var(--warning); margin-top: 8px; font-size: 13px; }
+  .apply { margin-left: 8px; color: var(--text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+  .apply:hover { color: var(--cyan); }
 
   .legend {
     display: flex;

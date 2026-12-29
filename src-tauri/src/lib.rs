@@ -1,5 +1,6 @@
 //! OpenGHub — an open source, Linux-native reimplementation of Logitech G HUB.
 
+mod activity;
 pub mod animation;
 pub mod apps;
 pub mod artwork;
@@ -33,6 +34,7 @@ pub mod state;
 pub mod recorder;
 pub mod text;
 pub mod uinput;
+mod wake;
 pub mod wheel;
 
 use std::time::Duration;
@@ -73,6 +75,7 @@ pub fn run() {
         .manage(games::Library::default())
         .manage(std::sync::Arc::new(remap::Injector::new()))
         .manage(recorder::Recorder::default())
+        .manage(DpiRetries::default())
         .manage(animation::Animator::default())
         .manage(gamemode::GameMode::default())
         .manage(equalizer::Equalizer::default())
@@ -541,6 +544,7 @@ pub fn spawn_artwork_fetch(app: tauri::AppHandle, devices: Vec<state::DeviceSnap
                 }
                 t.extend(ids.iter().copied());
             }
+            let _busy = activity::start(&app, "Downloading device artwork", Some(device.name.clone()));
             match artwork::fetch_device(device) {
                 Ok(d) => {
                     log::info!("fetched artwork for {}", d.display_name);
@@ -562,64 +566,72 @@ pub fn spawn_artwork_fetch(app: tauri::AppHandle, devices: Vec<state::DeviceSnap
 fn spawn_application_watcher(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let db = app.state::<std::sync::Arc<apps::AppDatabase>>().inner().clone();
-        let loaded = tauri::async_runtime::spawn_blocking({
-            let db = db.clone();
-            move || db.load()
-        })
-        .await;
-        match loaded {
-            Ok(Ok(info)) => log::info!(
-                "application database {} ({} apps)",
-                info.version,
-                info.application_count
-            ),
-            Ok(Err(e)) => log::warn!("application database unavailable: {e}"),
-            Err(e) => log::warn!("application database task failed: {e}"),
-        }
+        // A slow catalogue download must not block manual or Steam bindings.
+        let catalogue = db.clone();
+        let busy_app = app.clone();
+        let loading = tokio::task::spawn_blocking(move || {
+            let _busy = activity::start(&busy_app, "Loading the game catalogue", None);
+            match catalogue.load() {
+                Ok(info) => log::info!("application database {} ({} apps)", info.version, info.application_count),
+                Err(e) => log::warn!("application database unavailable: {e}"),
+            }
+        });
 
-        // `None` until the first check, so a game profile left active from
-        // before (no game running now) is switched back on start as well.
-        let mut last: Option<Option<String>> = None;
+        let mut last_game = None;
+        let mut last_target = None;
         loop {
             tokio::time::sleep(Duration::from_secs(3)).await;
-            let current = db.detect_running();
-            if last.as_ref() == Some(&current) {
-                continue;
-            }
-            last = Some(current.clone());
-            let _ = app.emit(commands::EVENT_ACTIVE_APPLICATION, &current);
-
-            // Switch profiles to match, if the user has that on.
             let store = app.state::<Store>();
-            let cfg = store.get();
-            if !cfg.settings.auto_switch_profiles {
+            let scan = db.clone();
+            let bindings = store.game_bindings();
+            let Ok((bindings, current)) = tauri::async_runtime::spawn_blocking(move || {
+                let current = scan.detect_running(&bindings);
+                (bindings, current)
+            }).await else { continue };
+            let changed = last_game.as_ref() != Some(&current);
+            if changed {
+                last_game = Some(current.clone());
+                let _ = app.emit(commands::EVENT_ACTIVE_APPLICATION, &current);
+            }
+            // Wait for the catalogue before falling back to Desktop.
+            if !loading.is_finished() && !current.as_ref().is_some_and(|id| bindings.profiles.contains_key(id)) {
                 continue;
             }
-            let persistent = cfg.settings.persistent_profile.as_str();
-            let target = match &current {
-                Some(id) => cfg
-                    .settings
-                    .active_profile_per_app
-                    .get(id)
-                    .and_then(|pid| cfg.profiles.iter().find(|p| &p.id == pid && !p.disabled))
-                    .or_else(|| cfg.profiles.iter().find(|p| !p.disabled && p.application_id.as_deref() == Some(id)))
-                    // A disabled game behaves as if it were not running.
-                    .or_else(|| cfg.profiles.iter().find(|p| p.id == persistent)),
-                None => cfg.profiles.iter().find(|p| p.id == persistent),
+            let target = bindings.target(current.as_deref());
+            // Re-evaluate when bindings change or switching is re-enabled.
+            // Respect a manual override while the game and target stay the same.
+            if !changed && target == last_target.as_ref() {
+                continue;
+            }
+            let Some(id) = target else {
+                last_target = None;
+                continue;
             };
-            if let Some(profile) = target {
-                if profile.id != cfg.active_profile {
-                    log::info!("switching to profile '{}'", profile.name);
-                    let id = profile.id.clone();
-                    if let Err(e) = store.update(|c| c.active_profile = id) {
+            let cfg = store.get();
+            let Some(profile) = cfg.profiles.iter().find(|p| &p.id == id && !p.disabled) else { continue };
+            if profile.id != cfg.active_profile {
+                log::info!("switching to profile '{}'", profile.name);
+                match store.update(|c| {
+                    if !c.settings.auto_switch_profiles || !c.profiles.iter().any(|p| &p.id == id && !p.disabled) {
+                        return false;
+                    }
+                    c.active_profile = id.clone();
+                    true
+                }) {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(e) => {
                         log::error!("could not switch profile: {e}");
+                        last_target = None;
                         continue;
                     }
-                    let _ = app.emit("automatic-profile-switch", &profile.name);
-                    let _ = app.emit(commands::EVENT_CONFIG_CHANGED, store.get());
-                    apply_all_profiles(&app);
                 }
+                let _ = app.emit("automatic-profile-switch", &profile.name);
+                let _ = app.emit(commands::EVENT_CONFIG_CHANGED, store.get());
+                apply_all_profiles(&app);
+                refresh_tray_menu(&app);
             }
+            last_target = Some(id.clone());
         }
     });
 }
@@ -671,15 +683,16 @@ pub fn apply_device_settings(app: &tauri::AppHandle, only: Option<&str>) {
     }
 }
 
-/// Pushes the active profile's button assignments to every connected device.
-pub fn apply_assignment_profiles(app: &tauri::AppHandle) {
+/// Pushes the active profile's button assignments to every connected device,
+/// or to the one named.
+pub fn apply_assignment_profiles(app: &tauri::AppHandle, only: Option<&str>) {
     let manager = app.state::<DeviceManager>();
     let store = app.state::<Store>();
     let cfg = store.get();
     let active = cfg.profiles.iter().find(|p| p.id == cfg.active_profile);
     let script_active = active.and_then(|p| p.script.as_deref()).map(|s| !s.trim().is_empty()).unwrap_or(false);
     for snap in manager.snapshots() {
-        if snap.demo || !snap.online {
+        if snap.demo || !snap.online || only.is_some_and(|o| o != snap.id) {
             continue;
         }
         let dp = active.and_then(|p| p.devices.get(&snap.id));
@@ -822,7 +835,7 @@ fn bind_recording(app: &tauri::AppHandle, device: &str, button: u8, steps: Vec<h
         return;
     }
     log::info!("{device}: MR recording bound to G{} (M{m})", button + 1);
-    apply_assignment_profiles(app);
+    apply_assignment_profiles(app, None);
     let _ = app.emit(commands::EVENT_CONFIG_CHANGED, store.get());
 }
 
@@ -947,12 +960,15 @@ fn next_profile(app: &tauri::AppHandle) {
 
 /// Everything a profile switch or rescan has to push to the hardware.
 pub fn apply_all_profiles(app: &tauri::AppHandle) {
+    let _busy = activity::start(app, "Applying profile", active_profile_name(app));
+    // Everything goes out again below, reopened connections included.
+    app.state::<DeviceManager>().take_reopened();
     apply_wheel_profiles(app);
     apply_onboard_modes(app);
     apply_dpi_profiles(app, None);
     apply_game_modes(app);
     apply_device_settings(app, None);
-    apply_assignment_profiles(app);
+    apply_assignment_profiles(app, None);
     apply_lighting_profiles(app);
     apply_brand_profiles(app, None);
     for id in app.state::<Store>().get().settings.onboard_mode_devices.clone() {
@@ -967,37 +983,70 @@ pub fn apply_all_profiles(app: &tauri::AppHandle) {
 /// the stage was clicked again. Devices in on-board memory mode get their
 /// ladder from `write_profile_to_device` instead. `only` limits it to one
 /// device; the DPI is written only when the sensor is not already there.
-pub fn apply_dpi_profiles(app: &tauri::AppHandle, only: Option<&str>) {
+///
+/// A device that does not take it is queued: the watcher tries again until a
+/// read-back confirms the DPI. Returns the devices found on their on-board
+/// profile, which lost the rest of what the app had set as well.
+pub fn apply_dpi_profiles(app: &tauri::AppHandle, only: Option<&str>) -> Vec<String> {
+    use state::DpiSync;
     let manager = app.state::<DeviceManager>();
     let store = app.state::<Store>();
+    let retries = app.state::<DpiRetries>();
+    // What the user chose, not what the device reports: a mouse that lost
+    // power reports on-board mode too, and that is the one to put right.
+    let onboard = store.get().settings.onboard_mode_devices;
+    let mut reverted_devices = Vec::new();
     for snap in manager.snapshots() {
-        if snap.demo || !snap.online || !snap.capabilities.dpi || snap.onboard_mode == Some(true) {
-            continue;
-        }
         if only.is_some_and(|o| o != snap.id) {
             continue;
         }
-        let dp = store.device_profile(&snap.id);
-        let Some(target) = selected_dpi(&dp) else { continue };
-        // Ask the sensor rather than trust the cache: after a wake-up the
-        // device may have reloaded its on-board DPI behind our back.
-        match manager.read_current_dpi(&snap.id) {
-            Ok(current) if current == target => continue,
-            Ok(current) => log::info!("{}: DPI is {current}, profile says {target}; applying", snap.name),
-            Err(e) => {
-                log::debug!("{}: DPI not readable ({e}); skipping", snap.name);
-                continue;
-            }
+        if snap.demo || !snap.online || !snap.capabilities.dpi || onboard.contains(&snap.id) {
+            continue;
         }
-        match manager.set_dpi(&snap.id, target) {
-            Ok(_) => {
+        let Some(target) = selected_dpi(&store.device_profile(&snap.id)) else { continue };
+        match manager.sync_dpi(&snap.id, target) {
+            DpiSync::InPlace => retries.0.lock().succeeded(&snap.id),
+            DpiSync::Applied { from, to, reverted } => {
+                log::info!("{}: DPI was {from}, now {to} (on-board profile had taken over: {reverted})", snap.name);
+                retries.0.lock().succeeded(&snap.id);
+                if reverted {
+                    reverted_devices.push(snap.id.clone());
+                }
                 if let Some(updated) = manager.snapshot(&snap.id) {
                     let _ = app.emit(commands::EVENT_DEVICE_UPDATED, updated);
                 }
             }
-            Err(e) => log::warn!("{}: DPI {target} not applied: {e}", snap.name),
+            DpiSync::Unreachable(e) => {
+                log::debug!("{}: DPI not checked: {e}", snap.name);
+                retries.0.lock().failed(&snap.id);
+            }
+            DpiSync::Refused(e) => {
+                log::warn!("{}: DPI {target} not applied: {e}", snap.name);
+                if retries.0.lock().failed(&snap.id) {
+                    let body = format!("{} · {target} DPI", snap.name);
+                    activity::announce(app, &format!("dpi-{}", snap.id), "Could not apply the DPI", &body, activity::Tone::Error);
+                }
+            }
         }
     }
+    reverted_devices
+}
+
+/// Checks a device that may have lost its settings: the DPI always, and the
+/// button assignments when it had gone back to its on-board profile.
+fn restore_device(app: &tauri::AppHandle, id: &str) {
+    for id in apply_dpi_profiles(app, Some(id)) {
+        apply_assignment_profiles(app, Some(&id));
+    }
+}
+
+/// Devices whose DPI still has to be confirmed.
+#[derive(Default)]
+struct DpiRetries(parking_lot::Mutex<wake::Retries>);
+
+fn active_profile_name(app: &tauri::AppHandle) -> Option<String> {
+    let cfg = app.state::<Store>().get();
+    cfg.profiles.into_iter().find(|p| p.id == cfg.active_profile).map(|p| p.name)
 }
 
 /// The DPI of the profile's selected stage, if it has stages.
@@ -1005,8 +1054,6 @@ fn selected_dpi(dp: &profiles::DeviceProfile) -> Option<u16> {
     let last = dp.dpi_stages.len().checked_sub(1)?;
     dp.dpi_stages.get(dp.active_stage.min(last)).copied()
 }
-
-
 
 /// The profile's settings for devices outside HID++: AULA lighting, JBL
 /// lighting and the equalizer. Each is sent only when it differs from what
@@ -1077,20 +1124,42 @@ fn spawn_device_watcher(app: tauri::AppHandle) {
     const INTERVAL: Duration = Duration::from_secs(4);
     tauri::async_runtime::spawn(async move {
         let mut alerts = battery_alerts::Alerts::default();
+        let mut bus = wake::BusWatch::default();
+        // Set by a resume, until the devices are back and restored.
+        let mut resumed_at: Option<std::time::Instant> = None;
         loop {
             tokio::time::sleep(INTERVAL).await;
+            let change = bus.check();
+            if change.resumed {
+                log::info!("the computer was suspended; checking every device");
+                resumed_at = Some(std::time::Instant::now());
+            }
             let app_for_scan = app.clone();
             let outcome = tauri::async_runtime::spawn_blocking(move || {
                 let manager = app_for_scan.state::<DeviceManager>();
                 let before = manager.online_ids();
                 let was_demo = manager.is_demo();
-                let rescanned = manager.needs_rescan();
+                manager.forget_paths(&change.replaced);
+                let rescanned = change.nodes || change.resumed || manager.needs_rescan();
+                // Said only for a scan with a cause: the ones that look for a
+                // sleeping device run every few seconds.
+                let busy = (change.nodes || change.resumed)
+                    .then(|| activity::start(&app_for_scan, "Reading devices", None));
                 if rescanned {
                     manager.refresh();
                 }
+                drop(busy);
                 let after = manager.online_ids();
-                let appeared: Vec<String> = after.iter().filter(|id| !before.contains(id)).cloned().collect();
-                let changed = rescanned && (!appeared.is_empty() || after.len() != before.len() || was_demo != manager.is_demo());
+                let mut appeared: Vec<String> = after.iter().filter(|id| !before.contains(id)).cloned().collect();
+                // Reopened devices count even if the list never showed them gone:
+                // that is how a suspend looks from here.
+                let mut lost: Vec<String> = manager.take_reopened();
+                if change.resumed {
+                    lost.extend(after.iter().cloned());
+                }
+                lost.retain(|id| after.contains(id) && !appeared.contains(id));
+                let changed = !lost.is_empty()
+                    || rescanned && (!appeared.is_empty() || after.len() != before.len() || was_demo != manager.is_demo());
                 let woke = manager.take_reconnected();
                 // Headsets keep their dongle plugged in, so a scan does not
                 // notice one being switched on or off; reading them does.
@@ -1100,6 +1169,9 @@ fn spawn_device_watcher(app: tauri::AppHandle) {
                 if !jbl.switched_on.is_empty() {
                     apply_brand_profiles(&app_for_scan, Some(&jbl.switched_on));
                 }
+                appeared.extend(lost);
+                appeared.sort();
+                appeared.dedup();
                 (changed, appeared, woke, manager.wireless_batteries())
             })
             .await;
@@ -1123,10 +1195,48 @@ fn spawn_device_watcher(app: tauri::AppHandle) {
             for id in woke.into_iter().filter(|id| !appeared.contains(id)) {
                 log::info!("{id}: woke up; re-applying DPI");
                 let app2 = app.clone();
-                let _ = tauri::async_runtime::spawn_blocking(move || apply_dpi_profiles(&app2, Some(&id))).await;
+                let _ = tauri::async_runtime::spawn_blocking(move || restore_device(&app2, &id)).await;
+            }
+            let due = app.state::<DpiRetries>().0.lock().due();
+            if !due.is_empty() {
+                let app2 = app.clone();
+                let _ = tauri::async_runtime::spawn_blocking(move || due.iter().for_each(|id| restore_device(&app2, id))).await;
+            }
+            if let Some(at) = resumed_at {
+                if announce_resume(&app) || at.elapsed() > RESUME_REPORT_WINDOW {
+                    resumed_at = None;
+                }
             }
         }
     });
+}
+
+/// How long after a resume a mouse coming back is still reported. One left
+/// asleep longer than this comes back quietly.
+const RESUME_REPORT_WINDOW: Duration = Duration::from_secs(120);
+
+/// Once the mice have their DPI back after a resume, says so. False while
+/// there is nothing to report yet.
+fn announce_resume(app: &tauri::AppHandle) -> bool {
+    let store = app.state::<Store>();
+    let onboard = store.get().settings.onboard_mode_devices;
+    let mice: Vec<_> = app
+        .state::<DeviceManager>()
+        .snapshots()
+        .into_iter()
+        .filter(|s| !s.demo && s.capabilities.dpi && !onboard.contains(&s.id))
+        .filter_map(|s| Some((selected_dpi(&store.device_profile(&s.id))?, s)))
+        .collect();
+    let pending = app.state::<DpiRetries>().0.lock().pending();
+    if mice.is_empty() || mice.iter().any(|(_, s)| !s.online || pending.contains(&s.id)) {
+        return false;
+    }
+    let body: Vec<String> = mice
+        .iter()
+        .filter_map(|(_, s)| Some(format!("{} · {} DPI", s.name, s.dpi.as_ref()?.current)))
+        .collect();
+    activity::announce(app, "resume", "Settings restored", &body.join("\n"), activity::Tone::Success);
+    true
 }
 
 /// Game Mode on every keyboard that has it: the active profile's keys are
@@ -1560,7 +1670,7 @@ fn spawn_battery_poller(app: tauri::AppHandle) {
                     let app2 = app.clone();
                     let _ = tauri::async_runtime::spawn_blocking(move || {
                         for id in polled {
-                            apply_dpi_profiles(&app2, Some(&id));
+                            restore_device(&app2, &id);
                         }
                     })
                     .await;

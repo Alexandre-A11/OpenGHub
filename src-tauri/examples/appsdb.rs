@@ -2,6 +2,17 @@
 use openghub_lib::apps::AppDatabase;
 fn main() {
     let db = AppDatabase::new();
+    if !std::env::args().any(|arg| arg == "--offline") {
+        catalogue(&db);
+    }
+    let store = openghub_lib::profiles::Store::load();
+    let bindings = store.game_bindings();
+    let running = db.detect_running(&bindings);
+    println!("running now: {running:?}");
+    println!("automatic profile: {:?}", bindings.target(running.as_deref()));
+}
+
+fn catalogue(db: &AppDatabase) {
     match db.load() {
         Ok(info) => {
             println!("version {}  apps {}  cache {}", info.version, info.application_count, info.cache_path);
@@ -14,7 +25,6 @@ fn main() {
                 println!("CS2: steam {:?}, {} commands, first: {} = {:?}",
                          cs.steam_app_ids, c.commands.len(), c.commands[0].name, c.commands[0].keystroke);
             }
-            println!("running now: {:?}", db.detect_running());
         }
         Err(e) => println!("FAILED: {e}"),
     }

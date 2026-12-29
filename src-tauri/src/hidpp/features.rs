@@ -649,7 +649,8 @@ pub fn write_dpi(h: &mut Handle, sensor: u8, requested: u16) -> Result<u16> {
     Ok(target)
 }
 
-fn snap_dpi(state: &DpiState, requested: u16) -> u16 {
+/// The DPI the sensor would use for `requested`.
+pub fn snap_dpi(state: &DpiState, requested: u16) -> u16 {
     if state.min == 0 && state.max == 0 {
         return requested;
     }
@@ -783,6 +784,20 @@ pub fn write_onboard_mode(h: &mut Handle, mode: u8) -> Result<()> {
     let idx = h.feature_index(onboard::ID)?;
     h.call(idx, onboard::FN_SET_MODE, &[mode], ReportKind::Short)?;
     Ok(())
+}
+
+/// Switches a device that runs its on-board profile to host control; true when
+/// it had to. Devices without on-board profiles are left alone.
+pub fn take_host_mode(h: &mut Handle) -> Result<bool> {
+    match h.feature_index(onboard::ID) {
+        Err(Error::UnsupportedFeature(_)) => return Ok(false),
+        other => other?,
+    };
+    if read_onboard_mode(h)? != onboard::MODE_ONBOARD {
+        return Ok(false);
+    }
+    write_onboard_mode(h, onboard::MODE_HOST)?;
+    Ok(true)
 }
 
 /// Runs a write and, if the device refuses because its onboard profile owns the

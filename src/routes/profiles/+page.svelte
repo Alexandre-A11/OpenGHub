@@ -4,6 +4,7 @@
    * with the profile-switching controls beneath it, and a grid of poster
    * cards on the right. Each card is a game (or the Desktop) with its profile.
    */
+  import { onMount } from "svelte";
   import { t } from "$lib/i18n.svelte";
   import * as api from "$lib/api";
   import DeviceArt from "$lib/components/DeviceArt.svelte";
@@ -31,6 +32,34 @@
   }
 
   const profiles = $derived(configStore.profiles);
+  let detected = $state<string | null | undefined>();
+  let detectionFailed = $state(false);
+  let apps = $state<Application[]>([]);
+  const bound = $derived(profiles.filter((p) => detected && p.applicationId === detected));
+  const gameName = $derived(apps.find((a) => a.id === detected)?.name
+    ?? (bound.length ? displayName(bound[0]) : detected));
+
+  onMount(() => {
+    let closed = false;
+    let unsubscribe: (() => void) | undefined;
+    let received = false;
+    function update(id: string | null) {
+      detected = id;
+      detectionFailed = false;
+      if (id && !apps.length) api.getApplications().then((list) => apps = list).catch(() => {});
+    }
+    void api.on<string | null>(api.events.activeApplication, (id) => {
+      received = true;
+      update(id);
+    }).then(async (off) => {
+      if (closed) return off();
+      unsubscribe = off;
+      const id = await api.getActiveApplication();
+      if (!received && !closed) update(id);
+    }).catch(() => { if (!received) detectionFailed = true; });
+    return () => { closed = true; unsubscribe?.(); };
+  });
+
   const counts = $derived({
     all: profiles.length,
     active: profiles.filter((p) => !p.disabled).length,
@@ -74,7 +103,7 @@
       return;
     }
     try {
-      await configStore.createProfile("Default", "game");
+      await configStore.createProfile(`${app.name}: Default`, "game");
       const created = configStore.profiles.find((p) => p.id === configStore.activeProfileId);
       if (created) await configStore.bindApplication(created.id, app.id);
       ui.toast(t("Added {name}.", { name: app.name }), "success", 2500);
@@ -277,6 +306,15 @@
         />
         <span>{t("Enable profile switching")}</span>
       </label>
+
+      <div class="detection" aria-live="polite">
+        <span class="field-label">{t("Game detection")}</span>
+        <strong>{detectionFailed ? t("Detection unavailable") : detected === undefined ? t("Checking…") : gameName ?? t("No game detected")}</strong>
+        {#if detected && !bound.some((p) => !p.disabled)}
+          <span>{t("No enabled profile for this game")}</span>
+        {/if}
+        <span>{t("Active profile: {name}", { name: configStore.active?.name ?? "—" })}</span>
+      </div>
 
       <div class="field">
         <span class="field-label">{t("Select persistent profile")}</span>
@@ -556,6 +594,19 @@
     gap: 16px;
     padding: 0 12px;
   }
+
+  .detection {
+    display: grid;
+    gap: 5px;
+    padding: 12px;
+    border-left: 2px solid var(--accent);
+    background: var(--surface);
+    color: var(--text-dim);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .detection strong { color: var(--text); font-size: 14px; }
 
   .switching h2 {
     display: flex;
@@ -867,5 +918,14 @@
     padding: 40px 0;
     font-size: 13px;
     color: var(--text-dimmer);
+  }
+
+  @media (max-width: 1220px) {
+    .head { flex-direction: column; gap: 16px; }
+    .head-actions { width: 100%; flex-wrap: wrap; }
+    .search { flex: 1; min-width: 160px; }
+    .main { padding: 26px 24px; }
+    .rail { padding: 24px 16px; }
+    .page { grid-template-columns: 252px minmax(0, 1fr); }
   }
 </style>

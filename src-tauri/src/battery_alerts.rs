@@ -72,7 +72,9 @@ impl Alerts {
             let body = format!("{name} · {}", i18n::battery_value(&battery));
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = notify(&id, &title, &body, level).await {
+                let critical = level == Level::Critical;
+                let icon = if critical { "battery-caution" } else { "battery-low" };
+                if let Err(e) = notify(&format!("battery-{id}"), &title, &body, critical, icon).await {
                     log::warn!("desktop notification unavailable: {e}");
                     let _ = app.emit("battery-alert", format!("{title} · {body}"));
                 }
@@ -81,13 +83,14 @@ impl Alerts {
     }
 }
 
-async fn notify(
-    id: &str,
+/// Shows a desktop notification, through the portal under Flatpak.
+pub(crate) async fn notify(
+    key: &str,
     title: &str,
     body: &str,
-    level: Level,
+    critical: bool,
+    icon: &str,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let critical = level == Level::Critical;
     if sandbox::in_flatpak() {
         let notification = Notification::new(title).body(body).priority(if critical {
             Priority::High
@@ -96,7 +99,7 @@ async fn notify(
         });
         NotificationProxy::new()
             .await?
-            .add_notification(&format!("battery-{id}"), notification)
+            .add_notification(key, notification)
             .await?;
     } else {
         let bus = zbus::Connection::session().await?;
@@ -108,11 +111,6 @@ async fn notify(
         )
         .await?;
         let hints = HashMap::from([("urgency", Value::from(if critical { 2u8 } else { 1u8 }))]);
-        let icon = if critical {
-            "battery-caution"
-        } else {
-            "battery-low"
-        };
         let actions: Vec<&str> = Vec::new();
         let _: u32 = service
             .call(

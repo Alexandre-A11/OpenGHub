@@ -594,6 +594,13 @@ impl Handle {
         std::mem::take(&mut self.reconnected)
     }
 
+    /// Replaces what `take_reconnected` will say, dropping any notice still
+    /// pending. For a scan, which causes such notices itself.
+    pub fn set_reconnected(&mut self, reconnected: bool) {
+        self.drain();
+        self.reconnected = reconnected;
+    }
+
     /// Reads whatever the device has sent on its own and returns every queued
     /// notification. Non-blocking.
     pub fn poll_events(&mut self) -> Vec<Packet> {

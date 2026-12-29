@@ -52,11 +52,17 @@ import type {
   AulaSoundSettings,
 } from "./types";
 
+import { activity } from "./stores/activity.svelte";
+
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 type Handler = (payload: unknown) => void;
 
-async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  return activity.track(command, send<T>(command, args));
+}
+
+async function send<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauri) {
     const { mockInvoke } = await import("./mock");
     return mockInvoke<T>(command, args ?? {});
@@ -97,6 +103,8 @@ export const events = {
   devicesChanged: "devices-changed",
   batteryUpdate: "battery-update",
   batteryAlert: "battery-alert",
+  activity: "activity",
+  notice: "notice",
   deviceUpdated: "device-updated",
   activeApplication: "active-application",
   automaticProfileSwitch: "automatic-profile-switch",

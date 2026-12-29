@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import * as api from "$lib/api";
   import Icon from "$lib/components/Icon.svelte";
+  import BatteryHistory from "$lib/components/BatteryHistory.svelte";
   import Slider from "$lib/components/Slider.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
   import { artwork } from "$lib/stores/artwork.svelte";
@@ -211,6 +212,13 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="046d", TAG+="uaccess"`;
           />
 
           <Toggle
+            checked={configStore.settings.showActivityNotifications}
+            label={t("Device notifications")}
+            description={t("With the window hidden, notify when device settings are restored after the computer was suspended, or could not be applied.")}
+            onchange={(v) => save({ showActivityNotifications: v })}
+          />
+
+          <Toggle
             checked={configStore.settings.autoSwitchProfiles}
             label={t("Switch profiles with games")}
             description={t("Activate a profile bound to a game when it starts, and return to Desktop when it stops.")}
@@ -284,6 +292,7 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="046d", TAG+="uaccess"`;
           {#if readings.some((device) => device.battery?.approximate && !device.battery.chargeLevel)}
             <p class="lede">{t("≈ marks an estimate. Alerts use the reported values, so a device may skip a threshold between readings.")}</p>
           {/if}
+          <BatteryHistory />
           {#if hasHidBattery}
             <h3>{t("Battery polling")} · Logitech HID++</h3>
             <p class="lede">

@@ -134,9 +134,8 @@
     try {
       let profile = profileFor(g);
       if (!profile) {
-        // Bound games get G HUB's "Game: Default" name from the backend; games
-        // outside Logitech's database are named here and can be bound later.
-        await configStore.createProfile(g.applicationId ? "Default" : `${g.name}: Default`, "game");
+        // Keep a meaningful name even when the catalogue is offline.
+        await configStore.createProfile(`${g.name}: Default`, "game");
         const created = configStore.profiles.find((p) => p.id === configStore.activeProfileId);
         if (created && g.applicationId) await configStore.bindApplication(created.id, g.applicationId);
         profile = created ?? null;

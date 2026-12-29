@@ -38,8 +38,9 @@ Other Logitech HID++ 2.0 devices should work for the features they expose: the a
 
 - **Device settings.** Open a device from the dashboard or the *Devices* list in *Settings*. Each device shows its own controls. For example, choose the F75 photo from the keyboard's gear menu.
 - **Battery alerts.** Set warning and critical thresholds under *Settings → Battery*. The G305 reports four charge levels, shown as Critical, Low, Normal and High. Devices that report a percentage keep their numeric display.
+- **Battery history.** *Settings → Battery* lists charge changes from existing wireless readings. History stays in the local webview for up to 30 days, capped at 720 entries per device. You can clear each device separately.
 - **Check DPI.** Open *Sensitivity → Check DPI* to read the mouse sensor directly. If the reading differs from the selected profile, the page shows both values. Editing an inactive speed keeps the selected speed active.
-- **Per-game profiles.** Lighting, DPI, assignments and the headset's equalizer switch with the game that is running, falling back to Desktop.
+- **Per-game profiles.** Lighting, DPI, assignments and the headset's equalizer switch with the game that is running, falling back to your persistent profile. Check *Profiles → Game detection* to see which game and profile are active.
 - **Tray shortcuts.** DPI, the keyboard's effect, noise control and the equalizer from the tray menu, without opening the window.
 - **Safe writes.** Device memory is read and validated before anything is written, and every change is read back, so the page shows what the device took.
 - **Starts with your session**, picks up devices that wake late, and keeps a single copy running.
